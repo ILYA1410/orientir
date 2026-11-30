@@ -1,5 +1,6 @@
 import 'dart:typed_data';
 
+import 'package:flutter/widgets.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:image/image.dart' as image;
 import 'package:orientir/camera_frame.dart';
@@ -29,18 +30,21 @@ void main() {
     },
   );
 
-  testWidgets('Media controls are hidden before connecting', (tester) async {
+  testWidgets('Camera screen comes before connection setup', (tester) async {
     await tester.pumpWidget(const Orientir());
-    expect(find.text('Подключить'), findsOneWidget);
+    await tester.pump();
+    expect(find.text('ПРЯМОЙ ОБЗОР'), findsOneWidget);
+    expect(find.text('Подключить рабочую станцию'), findsOneWidget);
+    expect(find.text('Ключ доступа'), findsNothing);
     expect(find.text('Спросить голосом'), findsNothing);
-    expect(find.text('Описать, что передо мной'), findsNothing);
+    await tester.pumpWidget(const SizedBox.shrink());
   });
 
-  test('Only private IPv4 addresses can receive media', () {
-    expect(serverAddress('192.168.1.5')?.port, 8765);
-    expect(serverAddress('10.0.2.2:9000')?.port, 9000);
-    expect(serverAddress('http://8.8.8.8:9000'), isNull);
-    expect(serverAddress('http://192.168.1.5@8.8.8.8'), isNull);
-    expect(serverAddress('http://192.168.1.5?proxy=example.org'), isNull);
+  test('Only HTTPS origins without credentials or paths can receive media', () {
+    expect(serverAddress('orientir.example.com:8447')?.port, 8447);
+    expect(serverAddress('https://orientir.example.com/')?.scheme, 'https');
+    expect(serverAddress('http://192.168.1.5:8765'), isNull);
+    expect(serverAddress('https://user@orientir.example.com'), isNull);
+    expect(serverAddress('https://orientir.example.com/files'), isNull);
   });
 }

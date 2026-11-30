@@ -1,7 +1,8 @@
 [CmdletBinding()]
 param(
     [ValidateSet('Emulator', 'Phone', 'Release', 'Debug')]
-    [string]$Target = 'Emulator'
+    [string]$Target = 'Emulator',
+    [string]$RelayUrl
 )
 
 $ErrorActionPreference = 'Stop'
@@ -41,6 +42,9 @@ try {
         'Phone' { '--release'; '--target-platform'; 'android-arm64' }
         'Release' { '--release'; '--split-per-abi'; '--target-platform'; 'android-arm64,android-x64' }
         'Debug' { '--debug' }
+    }
+    if ($RelayUrl) {
+        $buildOptions += "--dart-define=ORIENTIR_RELAY_URL=$RelayUrl"
     }
     & $flutter build apk --no-pub @buildOptions
     exit $LASTEXITCODE

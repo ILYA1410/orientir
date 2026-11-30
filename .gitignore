@@ -14,4 +14,6 @@ coverage/
 .idea/
 *.iml
 .env*
+infra/worker.local.json
+infra/worker.local.lock
 .DS_Store

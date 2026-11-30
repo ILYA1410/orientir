@@ -162,6 +162,14 @@ class ServerTest(unittest.TestCase):
         self.assertEqual(value["source"], "vlm")
         self.assertEqual(value["text"], "На столе лежит книга.")
 
+    def test_non_jpeg_does_not_reach_vision_model(self):
+        invalid = b"not an image"
+        with patch.object(self.app.state, "vision", VisionModel("auto")):
+            with patch("server.VisionModel.resolve", autospec=True, return_value=("vision-id", False)):
+                with patch("server.describe_with_vlm", autospec=True) as describe:
+                    self.assertEqual(self.request(f"/ask?jpeg_bytes={len(invalid)}", invalid)[0], 422)
+                    describe.assert_not_called()
+
     def test_failed_vision_falls_back_to_detector(self):
         with patch.object(self.app.state, "vision", VisionModel("auto")):
             with patch("server.VisionModel.resolve", autospec=True, return_value=("vision-id", False)):

@@ -14,7 +14,8 @@ from pathlib import Path
 from urllib.parse import parse_qs, urlsplit
 
 HEARTBEAT_TTL = 8
-MAX_MEDIA = 2_600_000
+MAX_JPEG = 512 * 1024
+MAX_AUDIO = 8 * 16_000 * 2
 MAX_RESULT = 16_384
 
 @dataclass
@@ -174,17 +175,19 @@ class Handler(BaseHTTPRequestHandler):
             if self.command == "GET" and url.path == "/health" and not url.query:
                 return self.send_json(*broker.health())
             if self.command == "POST" and url.path == "/frame" and not url.query:
-                return self.send_json(*broker.dispatch("/frame", self.read_body(MAX_MEDIA)))
+                return self.send_json(*broker.dispatch("/frame", self.read_body(MAX_JPEG)))
             if self.command == "POST" and url.path == "/ask":
                 query = parse_qs(url.query)
                 jpeg = query.get("jpeg_bytes", [])
                 mode = query.get("mode", [])
                 if len(jpeg) != 1 or not re.fullmatch(r"[1-9][0-9]{0,6}", jpeg[0]):
                     raise ValueError("invalid image size")
+                if int(jpeg[0]) > MAX_JPEG:
+                    raise ValueError("image too large")
                 if mode not in ([], ["read"]):
                     raise ValueError("invalid mode")
                 path = f"/ask?jpeg_bytes={jpeg[0]}" + ("&mode=read" if mode else "")
-                return self.send_json(*broker.dispatch(path, self.read_body(MAX_MEDIA)))
+                return self.send_json(*broker.dispatch(path, self.read_body(int(jpeg[0]) + MAX_AUDIO)))
             self.send_json(404, {"detail": "Нет такого адреса."})
         except (ValueError, UnicodeError):
             self.send_json(400, {"detail": "Некорректный запрос."})

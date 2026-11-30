@@ -11,7 +11,6 @@ if (!$sdk) { $sdk = Join-Path $env:LOCALAPPDATA 'Android/Sdk' }
 $adb = Join-Path $sdk 'platform-tools/adb.exe'
 $emulator = Join-Path $sdk 'emulator/emulator.exe'
 $apk = Join-Path $project 'build/app/outputs/flutter-apk/app-x86_64-release.apk'
-$python = Join-Path $project '.venv/Scripts/python.exe'
 
 function Read-Adb {
     # An emulator may not have an ADB transport yet while it is booting.
@@ -19,7 +18,7 @@ function Read-Adb {
     & $adb @args 2>$null
 }
 
-foreach ($path in @($adb, $emulator, $apk, $python)) {
+foreach ($path in @($adb, $emulator, $apk)) {
     if (!(Test-Path -LiteralPath $path -PathType Leaf)) {
         throw "File not found: $path. See README.md for setup and build instructions."
     }
@@ -51,7 +50,7 @@ try {
         } | Select-Object -First 1
         if (!$port) { throw 'No free Android emulator slot.' }
         $serial = "emulator-$port"
-        $arguments = @('-avd', $Avd, '-port', $port, '-gpu', 'swiftshader_indirect')
+        $arguments = @('-avd', $Avd, '-port', $port, '-gpu', 'host', '-cores', '2', '-accel', 'on')
         if ($NoWindow) {
             Start-Process -FilePath $emulator -ArgumentList ($arguments + '-no-window') -WindowStyle Hidden
         } else {
@@ -71,15 +70,10 @@ try {
 
     & $adb -s $serial install -r $apk
     if ($LASTEXITCODE -ne 0) { throw 'APK installation failed.' }
-    & $adb -s $serial reverse tcp:8765 tcp:8765
-    if ($LASTEXITCODE -ne 0) { throw 'Could not link the emulator to the local server.' }
     & $adb -s $serial shell am start -n app.orientir.local/com.example.cam_preview.MainActivity
     if ($LASTEXITCODE -ne 0) { throw 'Could not open Orientir.' }
 
-    Write-Host 'In Orientir, enter 127.0.0.1:8765 and the eight-digit code printed below.'
-    Write-Host 'Keep this PowerShell window open while testing. Ctrl+C stops the local server.'
-    & $python -X utf8 -B server.py --host 127.0.0.1
-    if ($LASTEXITCODE -ne 0) { throw "The local server exited with code $LASTEXITCODE." }
+    Write-Host 'The camera opens in Orientir. The app uses the public HTTPS address configured for this build.'
 } finally {
     Pop-Location
 }

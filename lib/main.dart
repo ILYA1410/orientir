@@ -42,7 +42,14 @@ class _InspectScreenState extends State<InspectScreen>
   String _wakeState = 'off';
   bool _wakeOptInBusy = false;
   bool _largeText = true;
-  String? _pairedRelayCode;
+  Uri? _savedRelay;
+  String? _savedCode;
+  Timer? _reconnectTimer;
+  int _cameraGeneration = 0;
+  bool _cameraOpening = false;
+  bool _cameraWanted = true;
+  bool _visible = true;
+  bool _configuring = false;
   final _code = TextEditingController();
   final _tts = FlutterTts();
   final _recorder = AudioRecorder();
@@ -71,7 +78,7 @@ class _InspectScreenState extends State<InspectScreen>
   bool _speechReady = false;
   bool _ttsReady = false;
   bool _ttsFailed = false;
-  String _status = 'Сессия остановлена.';
+  String _status = 'Подключите рабочую станцию, чтобы задать вопрос.';
   String _result = '';
   String _sceneSummary = '';
   String _transcript = '';
@@ -93,7 +100,10 @@ class _InspectScreenState extends State<InspectScreen>
         }),
       );
     }
-    unawaited(_restoreAddress());
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      if (mounted) unawaited(_openCamera());
+    });
+    unawaited(_restoreAddress().then((_) => _maybeConnect()));
     unawaited(_initTts());
   }
 
@@ -101,14 +111,145 @@ class _InspectScreenState extends State<InspectScreen>
     try {
       final preferences = await SharedPreferences.getInstance();
       if (!mounted) return;
-      if (_address.text == publicRelay && _code.text.isEmpty) {
-        _pairedRelayCode = preferences.getString('relay_code');
-        _code.text = _pairedRelayCode ?? '';
+      if (!_configuring && _code.text.isEmpty) {
+        final restored = serverAddress(
+          preferences.getString('relay_origin') ?? '',
+        );
+        final configured = serverAddress(publicRelay);
+        _savedRelay = restored ?? configured;
+        _savedCode = _savedRelay == null
+            ? null
+            : preferences.getString('relay_code');
+        _address.text = _savedRelay?.toString() ?? '';
+        _code.text = _savedCode ?? '';
+        if (_savedCode != null) _scheduleReconnect();
       }
       setState(() => _largeText = preferences.getBool('large_text') ?? true);
     } catch (_) {
-      // Address entry remains available without storage.
+      // Manual pairing is available without storage.
     }
+  }
+
+  void _scheduleReconnect() {
+    _reconnectTimer ??= Timer.periodic(
+      const Duration(seconds: 5),
+      (_) => unawaited(_maybeConnect()),
+    );
+  }
+
+  Future<void> _maybeConnect() async {
+    if (!mounted ||
+        !_visible ||
+        !_cameraWanted ||
+        _configuring ||
+        _starting ||
+        _stopping ||
+        _server != null ||
+        _savedCode == null ||
+        _savedRelay != serverAddress(_address.text) ||
+        _savedCode != _code.text.trim()) {
+      return;
+    }
+    await _start();
+  }
+
+  Future<void> _openCamera() async {
+    if (!mounted ||
+        !_visible ||
+        !_cameraWanted ||
+        _cameraOpening ||
+        _camera != null ||
+        _stopping) {
+      return;
+    }
+    final generation = _cameraGeneration;
+    bool active() => mounted && _visible && generation == _cameraGeneration;
+    CameraController? pending;
+    setState(() => _cameraOpening = true);
+    try {
+      final cameras = await availableCameras();
+      if (!active()) return;
+      final rear = cameras.where(
+        (camera) => camera.lensDirection == CameraLensDirection.back,
+      );
+      if (rear.isEmpty) throw const LanError('Задняя камера недоступна.');
+      final camera = CameraController(
+        rear.first,
+        ResolutionPreset.medium,
+        enableAudio: false,
+        imageFormatGroup: ImageFormatGroup.yuv420,
+      );
+      pending = camera;
+      await camera.initialize();
+      if (!active()) return;
+      await camera.lockCaptureOrientation(DeviceOrientation.portraitUp);
+      if (!active()) return;
+      await camera.startImageStream((frame) {
+        if (!active() || !identical(_camera, camera)) return;
+        _latest = frame;
+        _capturedAt = _now;
+      });
+      if (!active()) return;
+      setState(() {
+        _camera = camera;
+        if (_status == 'Сессия остановлена.' ||
+            _status.startsWith('Не удалось включить камеру')) {
+          _status = 'Подключите рабочую станцию, чтобы задать вопрос.';
+        }
+      });
+      pending = null;
+    } catch (error) {
+      if (active()) {
+        _report(
+          error is LanError
+              ? error.message
+              : 'Не удалось включить камеру. Проверьте разрешение Android.',
+        );
+      }
+    } finally {
+      try {
+        await pending?.dispose();
+      } finally {
+        if (mounted) {
+          setState(() => _cameraOpening = false);
+          if (generation != _cameraGeneration && _visible) {
+            unawaited(_openCamera());
+          }
+        }
+      }
+    }
+  }
+
+  void _configure() {
+    if (_starting || _stopping || _asking || _micBusy || _recording) return;
+    ++_generation;
+    _frameTimer?.cancel();
+    _server?.close();
+    setState(() {
+      _configuring = true;
+      _server = null;
+      _sending = false;
+      _speechReady = false;
+      _status = 'Введите адрес сервера и ключ доступа.';
+    });
+  }
+
+  void _closeSetup() {
+    ++_generation;
+    setState(() {
+      _configuring = false;
+      _starting = false;
+      _address.text = _savedRelay?.toString() ?? publicRelay;
+      _code.text = _savedCode ?? '';
+      _status = 'Подключите рабочую станцию, чтобы задать вопрос.';
+    });
+    unawaited(_maybeConnect());
+  }
+
+  void _enableCamera() {
+    _cameraWanted = true;
+    unawaited(_openCamera());
+    unawaited(_maybeConnect());
   }
 
   Future<Object?> _wakeCommand(String name, [bool? value]) async {
@@ -132,15 +273,11 @@ class _InspectScreenState extends State<InspectScreen>
       unawaited(HapticFeedback.mediumImpact());
       if (_camera != null && _speechReady) {
         await _startRecording();
-      } else if (!_starting && !_stopping && _camera == null) {
+      } else {
         _report('Ключевая фраза распознана.', speak: true);
-        await _restoreAddress();
-        if (mounted &&
-            _pairedRelayCode != null &&
-            _address.text.trim() == publicRelay &&
-            _code.text.trim() == _pairedRelayCode) {
-          await _start(voice: true);
-        }
+        _enableCamera();
+        await _maybeConnect();
+        if (mounted && _camera != null && _speechReady) await _startRecording();
       }
     }
   }
@@ -213,128 +350,88 @@ class _InspectScreenState extends State<InspectScreen>
     if (speak) unawaited(_speak(text));
   }
 
-  Future<void> _start({bool voice = false}) async {
-    if (!mounted || _starting || _stopping || _camera != null) return;
+  Future<void> _start() async {
+    if (!mounted || !_visible || _starting || _stopping || _server != null) {
+      return;
+    }
     final address = serverAddress(_address.text);
     if (address == null) {
-      _report('Введите адрес HTTPS или локальный IPv4 компьютера.');
+      _report('Введите адрес HTTPS.');
       return;
     }
     final code = _code.text.trim();
-    final online = address.scheme == 'https';
-    if (!(online ? RegExp(r'^[A-Za-z0-9_-]{24,128}$') : RegExp(r'^\d{8}$'))
-        .hasMatch(code)) {
-      _report(
-        online
-            ? 'Введите ключ доступа к интернет-серверу.'
-            : 'Введите восемь цифр из окна компьютера.',
-      );
+    if (!RegExp(r'^[A-Za-z0-9_-]{24,128}$').hasMatch(code)) {
+      _report('Введите ключ доступа.');
       return;
     }
-    FocusScope.of(context).unfocus();
+    if (_configuring) FocusScope.of(context).unfocus();
     final generation = ++_generation;
-    LanClient? server;
-    CameraController? camera;
+    final candidate = LanClient(address, code);
     setState(() {
       _starting = true;
       _status = 'Проверяю соединение…';
-      _result = '';
-      _sceneSummary = '';
-      _transcript = '';
-      _lastPhrase = '';
-      _lastObject = '';
-      _objectCount = 0;
-      _lastSentAt = -1;
-      _lastSpokenAt = -10000;
     });
     try {
-      final certificate =
-          address.host == Uri.parse(publicRelay).host &&
-              address.port == Uri.parse(publicRelay).port
-          ? await rootBundle.load('infra/relay-cert.pem')
-          : null;
+      final health = await candidate.health();
       if (!_current(generation)) return;
-      server = LanClient(
-        address,
-        code,
-        trustedCertificate: certificate == null
-            ? null
-            : Uint8List.sublistView(certificate),
-      );
-      _server = server;
-      final health = await server.health();
-      if (!_current(generation)) return;
-      _speechReady = health['speech'] == true;
-      _report('Включение камеры…');
-      final cameras = await availableCameras();
-      if (!_current(generation)) return;
-      final rear = cameras.where(
-        (item) => item.lensDirection == CameraLensDirection.back,
-      );
-      if (rear.isEmpty) throw const LanError('Задняя камера недоступна.');
-      final description = rear.first;
-      camera = CameraController(
-        description,
-        ResolutionPreset.medium,
-        enableAudio: false,
-        imageFormatGroup: ImageFormatGroup.yuv420,
-      );
-      await camera.initialize();
-      if (!_current(generation)) return;
-      await camera.lockCaptureOrientation(DeviceOrientation.portraitUp);
-      if (!_current(generation)) return;
-      await camera.startImageStream((frame) {
-        if (!_current(generation)) return;
-        _latest = frame;
-        _capturedAt = _now;
-      });
-      if (!_current(generation)) return;
+      if (health['ok'] != true) throw const LanError('Сервер не готов.');
       setState(() {
-        _camera = camera;
-        _status = 'Ожидание кадра…';
+        _server = candidate;
+        _configuring = false;
+        _speechReady = health['speech'] == true;
+        _status = 'Осмотр включён. Сервер на связи.';
+        _savedRelay = address;
+        _savedCode = code;
+        _result = '';
+        _sceneSummary = '';
+        _transcript = '';
+        _lastPhrase = '';
+        _lastObject = '';
+        _objectCount = 0;
+        _lastSentAt = -1;
       });
-      camera = null; // Ownership transferred to the active session.
-      _capturedAt = _now;
-      _frameTimer = Timer.periodic(
-        Duration(milliseconds: online ? 850 : 500),
-        (_) => unawaited(_sendFrame(generation, description.sensorOrientation)),
-      );
+      _scheduleReconnect();
+      _frameTimer?.cancel();
+      _frameTimer = Timer.periodic(const Duration(milliseconds: 850), (_) {
+        final camera = _camera;
+        if (camera != null) {
+          unawaited(
+            _sendFrame(generation, camera.description.sensorOrientation),
+          );
+        }
+      });
       try {
         final preferences = await SharedPreferences.getInstance();
-        await preferences.setString('lan_address', address.toString());
-        if (address == Uri.parse(publicRelay)) {
-          _pairedRelayCode = code;
-          await preferences.setString('relay_code', code);
-        }
+        await preferences.setString('relay_origin', address.toString());
+        await preferences.setString('relay_code', code);
       } catch (_) {
-        // Persistence is optional.
-      }
-      if (voice && _current(generation) && _speechReady) {
-        await _startRecording();
+        // The active connection remains usable without persistence.
       }
     } catch (error) {
       if (_current(generation)) {
-        _server = null;
-        server?.close();
         _report(
           error is LanError
               ? error.message
-              : 'Не удалось включить камеру. Проверьте разрешение.',
-          speak: voice,
+              : 'Не удалось подключиться к серверу.',
         );
       }
     } finally {
-      try {
-        await camera?.dispose();
-      } finally {
-        if (mounted) setState(() => _starting = false);
-      }
+      if (!identical(_server, candidate)) candidate.close();
+      if (_current(generation)) setState(() => _starting = false);
     }
   }
 
   Future<void> _sendFrame(int generation, int rotation) async {
     final server = _server;
-    if (!_current(generation) || server == null || _sending) return;
+    if (!_current(generation) ||
+        server == null ||
+        _sending ||
+        _asking ||
+        _recording ||
+        _micBusy ||
+        _latest == null) {
+      return;
+    }
     final captureTime = _capturedAt;
     if (_now - captureTime > 2000) {
       _lastObject = '';
@@ -555,8 +652,10 @@ class _InspectScreenState extends State<InspectScreen>
     await _ask(audio.takeBytes());
   }
 
-  Future<void> _stop() async {
-    if (_stopping || (_server == null && !_starting)) return;
+  Future<void> _stop({bool manual = false}) async {
+    if (manual) _cameraWanted = false;
+    ++_cameraGeneration;
+    if (_stopping) return;
     ++_generation;
     _frameTimer?.cancel();
     _micTimer?.cancel();
@@ -564,6 +663,8 @@ class _InspectScreenState extends State<InspectScreen>
     final camera = _camera;
     setState(() {
       _stopping = true;
+      _starting = false;
+      _speechReady = false;
       _server = null;
       _camera = null;
       _latest = null;
@@ -585,7 +686,10 @@ class _InspectScreenState extends State<InspectScreen>
     } catch (_) {
       // Disconnect is already in effect.
     } finally {
-      if (mounted) setState(() => _stopping = false);
+      if (mounted) {
+        setState(() => _stopping = false);
+        if (!manual && _visible && _cameraWanted) _enableCamera();
+      }
     }
   }
 
@@ -594,7 +698,11 @@ class _InspectScreenState extends State<InspectScreen>
     // Android's permission dialog briefly makes the Activity inactive.
     if (state == AppLifecycleState.paused ||
         state == AppLifecycleState.detached) {
+      _visible = false;
       unawaited(_stop());
+    } else if (state == AppLifecycleState.resumed) {
+      _visible = true;
+      if (_cameraWanted) _enableCamera();
     }
   }
 
@@ -604,6 +712,8 @@ class _InspectScreenState extends State<InspectScreen>
     _wakeChannel.setMethodCallHandler(null);
     unawaited(_wakeCommand('pause', false));
     ++_generation;
+    ++_cameraGeneration;
+    _reconnectTimer?.cancel();
     _frameTimer?.cancel();
     _micTimer?.cancel();
     _server?.close();
@@ -649,13 +759,19 @@ class _InspectScreenState extends State<InspectScreen>
         micBusy: _micBusy,
         voiceAvailable: _speechReady,
         ttsFailed: _ttsFailed,
-        onConnect: () => _start(),
+        onConnect: _start,
+        onConfigure: _configure,
+        onCancelSetup: _closeSetup,
+        onOpenCamera: _enableCamera,
+        configuring: _configuring,
+        cameraOpening: _cameraOpening,
+        serverReady: _server != null,
         onRead: () => _ask(Uint8List(0), readText: true),
         onToggleWake: _wakeOptInBusy ? null : _toggleWake,
         wakeState: _wakeState,
         largeText: _largeText,
         onToggleLargeText: _toggleLargeText,
-        onStop: _stop,
+        onStop: () => _stop(manual: true),
         onDescribe: () => _ask(Uint8List(0)),
         onRecord: _recording ? _finishRecording : _startRecording,
         onRepeat: _ttsReady && _lastPhrase.isNotEmpty

@@ -1,7 +1,7 @@
 anyio==4.8.0
 fastapi==0.115.8
 numpy==2.2.6
-opencv-python-headless==4.11.0.86
+opencv-python-headless==4.13.0.92
 uvicorn==0.34.0
 # Pin the API used for in-memory RNNT/CTC decoding.
 gigaam @ git+https://github.com/salute-developers/GigaAM.git@7447938d791c4f3e643386ee22c33777004293a5

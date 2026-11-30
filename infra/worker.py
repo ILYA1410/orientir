@@ -15,21 +15,21 @@ class NoRedirect(HTTPRedirectHandler):
         return None
 
 class Workstation:
-    def __init__(self, config, certificate):
+    def __init__(self, config):
         self.config = config
         self.relay = config["relay"].rstrip("/")
         self.local = config["local"].rstrip("/")
         host = urlsplit(self.local)
-        if host.scheme != "http" or host.hostname not in {"127.0.0.1", "::1", "localhost"}:
+        if (host.scheme != "http" or host.hostname not in {"127.0.0.1", "::1"}
+                or host.username or host.path or host.query or host.fragment):
             raise ValueError("The workstation backend must use loopback HTTP")
         public = urlsplit(self.relay)
-        if public.scheme != "https" or not public.hostname or public.username:
+        if (public.scheme != "https" or not public.hostname or public.username
+                or public.path or public.query or public.fragment):
             raise ValueError("The relay must use HTTPS")
         if not re.fullmatch(r"[\w-]{1,40}", config["name"]):
             raise ValueError("Invalid workstation name")
         tls = ssl.create_default_context()
-        if certificate:
-            tls.load_verify_locations(cafile=str(certificate))
         self.relay_client = build_opener(ProxyHandler({}), NoRedirect(), HTTPSHandler(context=tls))
         self.local_client = build_opener(ProxyHandler({}), NoRedirect())
         self.stop = threading.Event()
@@ -102,9 +102,8 @@ class Workstation:
 def main():
     parser = argparse.ArgumentParser()
     parser.add_argument("--config", type=Path, required=True)
-    parser.add_argument("--cert", type=Path, help="Additional trusted relay certificate")
     args = parser.parse_args()
-    worker = Workstation(json.loads(args.config.read_text(encoding="utf-8")), args.cert)
+    worker = Workstation(json.loads(args.config.read_text(encoding="utf-8")))
     try:
         worker.run()
     except KeyboardInterrupt:

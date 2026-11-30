@@ -5,7 +5,10 @@ import 'dart:typed_data';
 import 'package:http/http.dart' as http;
 import 'package:http/io_client.dart';
 
-const publicRelay = 'https://95.182.121.37:8447';
+const publicRelay = String.fromEnvironment(
+  'ORIENTIR_RELAY_URL',
+  defaultValue: 'https://orientir.ishakuswww.site:8447',
+);
 
 class LanError implements Exception {
   const LanError(this.message);
@@ -14,9 +17,9 @@ class LanError implements Exception {
 
 Uri? serverAddress(String value) {
   final text = value.trim();
-  final uri = Uri.tryParse(text.contains('://') ? text : 'http://$text');
+  final uri = Uri.tryParse(text.contains('://') ? text : 'https://$text');
   if (uri == null ||
-      (uri.scheme != 'http' && uri.scheme != 'https') ||
+      uri.scheme != 'https' ||
       uri.host.isEmpty ||
       uri.userInfo.isNotEmpty ||
       (uri.path.isNotEmpty && uri.path != '/') ||
@@ -24,32 +27,14 @@ Uri? serverAddress(String value) {
       uri.hasFragment) {
     return null;
   }
-  if (uri.scheme == 'https') return uri;
-  final address = InternetAddress.tryParse(uri.host);
-  if (address == null || address.type != InternetAddressType.IPv4) return null;
-  final bytes = address.rawAddress;
-  final private =
-      bytes[0] == 10 ||
-      bytes[0] == 127 ||
-      (bytes[0] == 172 && bytes[1] >= 16 && bytes[1] <= 31) ||
-      (bytes[0] == 192 && bytes[1] == 168);
-  if (!private) return null;
-  final port = uri.hasPort ? uri.port : 8765;
-  if (port < 1 || port > 65535) return null;
-  return uri.replace(port: port);
+  if (uri.port < 1 || uri.port > 65535) return null;
+  return uri.replace(path: '');
 }
 
 class LanClient {
-  LanClient(this.address, String code, {Uint8List? trustedCertificate})
+  LanClient(this.address, String code)
     : _headers = {'X-Orientir-Code': code},
-      _client = IOClient(
-        HttpClient(
-          context: trustedCertificate == null
-              ? null
-              : (SecurityContext(withTrustedRoots: true)
-                  ..setTrustedCertificatesBytes(trustedCertificate)),
-        )..findProxy = (_) => 'DIRECT',
-      );
+      _client = IOClient(HttpClient()..findProxy = (_) => 'DIRECT');
 
   final Uri address;
   final Map<String, String> _headers;
@@ -122,10 +107,8 @@ class LanClient {
     } on LanError {
       rethrow;
     } catch (_) {
-      throw LanError(
-        address.scheme == 'https'
-            ? 'Нет связи с сервером. Проверьте интернет.'
-            : 'Сервер не отвечает. Проверьте Wi-Fi и адрес компьютера.',
+      throw const LanError(
+        'Нет связи с сервером. Проверьте интернет и адрес HTTPS.',
       );
     }
   }

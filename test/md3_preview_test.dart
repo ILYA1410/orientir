@@ -58,6 +58,8 @@ void main() {
                 address: address,
                 code: code,
                 preview: ready ? const _CameraStandIn() : null,
+                configuring: !ready,
+                serverReady: ready,
                 status: ready
                     ? 'Осмотр включён. Сервер на связи.'
                     : 'Сессия остановлена.',

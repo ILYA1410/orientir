@@ -32,14 +32,39 @@ class InvalidFrame(ValueError):
     pass
 
 
+def validate_jpeg(jpeg: bytes) -> None:
+    """Accept bounded 8-bit camera JPEGs before invoking native decoders."""
+    if not (jpeg.startswith(b"\xff\xd8") and jpeg.endswith(b"\xff\xd9")):
+        raise InvalidFrame
+    offset = 2
+    while offset + 4 <= len(jpeg) and jpeg[offset] == 0xFF:
+        marker = jpeg[offset + 1]
+        if marker == 0xFF:
+            offset += 1
+            continue
+        offset += 2
+        length = int.from_bytes(jpeg[offset:offset + 2], "big")
+        if length < 2 or offset + length > len(jpeg):
+            break
+        if marker in {0xC0, 0xC1, 0xC2} and length >= 8:
+            height = int.from_bytes(jpeg[offset + 3:offset + 5], "big")
+            width = int.from_bytes(jpeg[offset + 5:offset + 7], "big")
+            if jpeg[offset + 2] == 8 and 0 < width * height <= 2_000_000:
+                return
+            break
+        if marker in {0xD8, 0xD9, 0xDA}:
+            break
+        offset += length
+    raise InvalidFrame
+
+
 class Detector:
     def __init__(self, model: Path):
         self.net = cv2.dnn.readNetFromONNX(str(model))
         self.lock = Lock()
 
     def detect(self, jpeg: bytes) -> list[dict]:
-        if not jpeg.startswith(b"\xff\xd8"):
-            raise InvalidFrame
+        validate_jpeg(jpeg)
         try:
             image = cv2.imdecode(np.frombuffer(jpeg, np.uint8), cv2.IMREAD_COLOR)
         except cv2.error as error:

@@ -20,7 +20,7 @@ from anyio import fail_after
 from fastapi import FastAPI, HTTPException, Request
 import uvicorn
 
-from obstacle import Detector, InvalidFrame
+from obstacle import Detector, InvalidFrame, validate_jpeg
 from speech import AUDIO_RATE, DEFAULT_MODEL, SpeechRecognizer, SpeechUnavailable
 
 
@@ -150,7 +150,8 @@ def create_app(
                     "Не удалось загрузить GigaAM (%s: %s). Проверьте зависимости и файлы в %s. "
                     "Описание кадра остаётся доступным.", type(error).__name__, error, asr_cache,
                 )
-        log.info("Код подключения телефона: %s", code)
+        if not os.environ.get("ORIENTIR_LOCAL_CODE"):
+            log.info("Код подключения телефона: %s", code)
         yield
 
     app = FastAPI(lifespan=lifespan, docs_url=None, redoc_url=None, openapi_url=None)
@@ -180,6 +181,12 @@ def create_app(
         except InvalidFrame as error:
             raise HTTPException(422, "Сервер не смог прочитать кадр.") from error
 
+    def check_frame(jpeg: bytes):
+        try:
+            validate_jpeg(jpeg)
+        except InvalidFrame as error:
+            raise HTTPException(422, "Сервер не смог прочитать кадр.") from error
+
     @app.get("/health")
     async def health(request: Request):
         authorize(request)
@@ -195,6 +202,7 @@ def create_app(
             raise HTTPException(429, "Детектор занят.")
         async with frame_slot:
             jpeg = await read(request, MAX_JPEG)
+            check_frame(jpeg)
             vision = app.state.vision
             if vision and await asyncio.to_thread(vision.resolve):
                 # Existing phone clients speak these detections automatically.
@@ -214,6 +222,7 @@ def create_app(
             if len(body) < jpeg_bytes:
                 raise HTTPException(422, "Кадр передан не полностью.")
             jpeg, pcm = body[:jpeg_bytes], body[jpeg_bytes:]
+            check_frame(jpeg)
             question = (
                 "Прочитай надписи в кадре дословно. Отметь неразборчивые части."
                 if mode == "read" else "Что видно в кадре?"

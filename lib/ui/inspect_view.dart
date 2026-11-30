@@ -33,6 +33,12 @@ class InspectView extends StatelessWidget {
     required this.onDescribe,
     required this.onRecord,
     this.preview,
+    this.configuring = false,
+    this.serverReady = false,
+    this.cameraOpening = false,
+    this.onConfigure,
+    this.onCancelSetup,
+    this.onOpenCamera,
     this.answer = '',
     this.summary = '',
     this.transcript = '',
@@ -58,6 +64,12 @@ class InspectView extends StatelessWidget {
   final String summary;
   final String transcript;
   final Widget? preview;
+  final bool configuring;
+  final bool serverReady;
+  final bool cameraOpening;
+  final VoidCallback? onConfigure;
+  final VoidCallback? onCancelSetup;
+  final VoidCallback? onOpenCamera;
   final bool connecting;
   final bool stopping;
   final bool asking;
@@ -92,7 +104,10 @@ class InspectView extends StatelessWidget {
                   crossAxisAlignment: CrossAxisAlignment.start,
                   children: [
                     Expanded(
-                      child: _Header(connected: ready, connecting: connecting),
+                      child: _Header(
+                        connected: serverReady,
+                        connecting: connecting,
+                      ),
                     ),
                     if (onToggleLargeText != null)
                       PopupMenuButton<String>(
@@ -106,6 +121,8 @@ class InspectView extends StatelessWidget {
                               onToggleWake?.call();
                             case 'stop':
                               onStop();
+                            case 'connect':
+                              onConfigure?.call();
                           }
                         },
                         itemBuilder: (context) => [
@@ -120,7 +137,17 @@ class InspectView extends StatelessWidget {
                             enabled: onToggleWake != null && !recording,
                             child: const Text('Голосовая активация'),
                           ),
-                          if (ready)
+                          if (onConfigure != null && !configuring)
+                            PopupMenuItem(
+                              value: 'connect',
+                              enabled:
+                                  !connecting &&
+                                  !asking &&
+                                  !micBusy &&
+                                  !recording,
+                              child: const Text('Настройки подключения'),
+                            ),
+                          if (ready && !configuring)
                             const PopupMenuItem(
                               value: 'stop',
                               child: Text('Остановить осмотр'),
@@ -160,17 +187,17 @@ class InspectView extends StatelessWidget {
                       child: child,
                     ),
                   ),
-                  child: ready
-                      ? _activeBody(context)
-                      : _ConnectionPanel(
+                  child: configuring
+                      ? _ConnectionPanel(
                           key: const ValueKey('connection'),
                           address: address,
                           code: code,
                           status: status,
                           connecting: connecting,
                           onConnect: onConnect,
-                          onCancel: onStop,
-                        ),
+                          onCancel: onCancelSetup ?? onStop,
+                        )
+                      : _activeBody(context),
                 ),
                 if (ttsFailed) ...[
                   const SizedBox(height: 16),
@@ -190,7 +217,7 @@ class InspectView extends StatelessWidget {
   }
 
   Widget _activeBody(BuildContext context) {
-    final disabled = asking || micBusy;
+    final disabled = asking || micBusy || preview == null || !serverReady;
     final normalStatus =
         status == 'Осмотр включён. Сервер на связи.' ||
         status == 'Ожидание кадра…';
@@ -199,13 +226,51 @@ class InspectView extends StatelessWidget {
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
         InspectionWorkspace(
-          preview: preview!,
+          preview:
+              preview ??
+              ColoredBox(
+                color: OrientirColors.camera,
+                child: Center(
+                  child: cameraOpening
+                      ? const _ExpressiveLoader(
+                          size: 32,
+                          label: 'Включаю камеру',
+                        )
+                      : const Icon(
+                          Icons.videocam_off_outlined,
+                          color: Colors.white,
+                          size: 42,
+                        ),
+                ),
+              ),
           answer: answer,
-          summary: summary,
+          summary: preview == null
+              ? (cameraOpening ? 'Включаю камеру…' : 'Камера выключена.')
+              : (serverReady
+                    ? summary
+                    : 'Камера включена. Нужна связь с компьютером.'),
           busy: asking,
           announceAnswer: onRepeat == null,
         ),
         const SizedBox(height: 12),
+        if (preview == null && !cameraOpening && onOpenCamera != null) ...[
+          FilledButton.tonalIcon(
+            onPressed: stopping ? null : onOpenCamera,
+            icon: const Icon(Icons.videocam_outlined),
+            label: const Text('Включить камеру'),
+          ),
+          const SizedBox(height: 10),
+        ],
+        if (!serverReady && onConfigure != null) ...[
+          FilledButton(
+            onPressed: connecting ? null : onConfigure,
+            child: const Text(
+              'Подключить рабочую станцию',
+              textAlign: TextAlign.center,
+            ),
+          ),
+          const SizedBox(height: 10),
+        ],
         FilledButton(
           onPressed: disabled || recording ? null : onDescribe,
           child: const Text(
@@ -410,17 +475,10 @@ class _ConnectionPanel extends StatelessWidget {
         style: Theme.of(context).textTheme.headlineLarge,
       ),
       const SizedBox(height: 16),
-      Text(
-        'Для обработки вопросов нужен доступ к рабочей станции. '
-        'Голосовую активацию можно включить в настройках без подключения.',
-        style: Theme.of(context).textTheme.bodyMedium,
+      const Text(
+        'Вставьте адрес HTTPS и ключ доступа. Приложение запомнит их.',
       ),
-      const SizedBox(height: 24),
-      Text(
-        'Данные подключения',
-        style: Theme.of(context).textTheme.titleMedium,
-      ),
-      const SizedBox(height: 12),
+      const SizedBox(height: 16),
       TextField(
         controller: address,
         enabled: !connecting,
@@ -464,52 +522,14 @@ class _ConnectionPanel extends StatelessWidget {
               : const Text('Подключить', key: ValueKey('connect-label')),
         ),
       ),
-      if (connecting)
-        TextButton(
-          onPressed: onCancel,
-          child: const Text('Отменить подключение'),
-        ),
+      TextButton(
+        onPressed: onCancel,
+        child: Text(connecting ? 'Отменить подключение' : 'Вернуться к камере'),
+      ),
       if (status != 'Сессия остановлена.') ...[
         const SizedBox(height: 12),
         _Notice(icon: Icons.info_outline_rounded, text: status),
       ],
-      const SizedBox(height: 12),
-      TextButton(
-        onPressed: () => showModalBottomSheet<void>(
-          context: context,
-          showDragHandle: true,
-          isScrollControlled: true,
-          builder: (context) => SafeArea(
-            child: Padding(
-              padding: const EdgeInsets.fromLTRB(24, 8, 24, 28),
-              child: Column(
-                mainAxisSize: MainAxisSize.min,
-                crossAxisAlignment: CrossAxisAlignment.stretch,
-                children: [
-                  Text(
-                    'Подключение к компьютеру',
-                    style: Theme.of(context).textTheme.titleLarge,
-                  ),
-                  const SizedBox(height: 16),
-                  const Text(
-                    'Через интернет используйте адрес HTTPS и ключ доступа. '
-                    'Для локальной сети введите IPv4 компьютера и восемь цифр из окна сервера.',
-                  ),
-                  const SizedBox(height: 20),
-                  FilledButton(
-                    onPressed: () => Navigator.pop(context),
-                    child: const Text('Понятно'),
-                  ),
-                ],
-              ),
-            ),
-          ),
-        ),
-        child: const Text(
-          'Нужна помощь с подключением?',
-          style: TextStyle(color: OrientirColors.deep, fontSize: 13),
-        ),
-      ),
     ],
   );
 }
