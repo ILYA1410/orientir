@@ -1,0 +1,28 @@
+name: orientir
+description: Android-помощник для осмотра окружающей обстановки.
+publish_to: none
+version: 0.4.0+4
+
+environment:
+  sdk: ">=3.13.0 <4.0.0"
+
+dependencies:
+  flutter:
+    sdk: flutter
+  camera: 0.11.3
+  flutter_tts: 4.2.5
+  http: 1.6.0
+  image: 4.7.2
+  material3_indicators: 2026.7.12+2
+  record: 6.2.0
+  shared_preferences: 2.5.4
+
+dev_dependencies:
+  flutter_test:
+    sdk: flutter
+  flutter_lints: 6.0.0
+
+flutter:
+  uses-material-design: true
+  assets:
+    - infra/relay-cert.pem

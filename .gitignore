@@ -1,0 +1,17 @@
+.toolchain/
+.venv/
+.venv-before-gigaam/
+.plan/
+models/
+android/app/src/main/assets/vosk-model-small-ru-0.22.zip
+Orientir-*.apk
+__pycache__/
+*.pyc
+.dart_tool/
+.flutter-plugins-dependencies
+build/
+coverage/
+.idea/
+*.iml
+.env*
+.DS_Store

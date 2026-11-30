@@ -1,0 +1,97 @@
+import 'dart:io';
+
+import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
+import 'package:flutter_test/flutter_test.dart';
+import 'package:orientir/ui/inspect_view.dart';
+import 'package:orientir/ui/orientir_theme.dart';
+
+const _description =
+    'Перед вами длинный стол у окна. На столе стоит белая кружка '
+    'рядом с закрытой синей книгой. Слева виден стул, справа — окно с мягким '
+    'дневным светом. Между предметами достаточно свободного места.';
+
+void main() {
+  setUpAll(() async {
+    final flutterRoot = Platform.environment['FLUTTER_ROOT'];
+    if (flutterRoot == null) {
+      throw StateError('FLUTTER_ROOT is required for preview fonts');
+    }
+    final loader = FontLoader('Roboto');
+    for (final weight in ['regular', 'medium', 'bold']) {
+      final path =
+          '$flutterRoot/bin/cache/artifacts/material_fonts/roboto-$weight.ttf';
+      loader.addFont(
+        File(path).readAsBytes().then((bytes) => ByteData.sublistView(bytes)),
+      );
+    }
+    await loader.load();
+    final icons = FontLoader('MaterialIcons')
+      ..addFont(
+        File(
+          '$flutterRoot/bin/cache/artifacts/material_fonts/materialicons-regular.otf',
+        ).readAsBytes().then((bytes) => ByteData.sublistView(bytes)),
+      );
+    await icons.load();
+  });
+
+  for (final state in ['connection', 'live', 'loading', 'expanded']) {
+    testWidgets('MD3 $state reference render at 390x844', (tester) async {
+      tester.view.physicalSize = const Size(390, 844);
+      tester.view.devicePixelRatio = 1;
+      addTearDown(tester.view.resetPhysicalSize);
+      addTearDown(tester.view.resetDevicePixelRatio);
+      final address = TextEditingController();
+      final code = TextEditingController();
+      addTearDown(address.dispose);
+      addTearDown(code.dispose);
+      final ready = state != 'connection';
+      await tester.pumpWidget(
+        MaterialApp(
+          theme: orientirTheme(),
+          debugShowCheckedModeBanner: false,
+          home: RepaintBoundary(
+            key: const ValueKey('preview-render'),
+            child: MediaQuery(
+              data: const MediaQueryData(disableAnimations: true),
+              child: InspectView(
+                address: address,
+                code: code,
+                preview: ready ? const _CameraStandIn() : null,
+                status: ready
+                    ? 'Осмотр включён. Сервер на связи.'
+                    : 'Сессия остановлена.',
+                summary: 'Перед вами стол. На нём кружка и книга.',
+                answer: state == 'expanded' ? _description : '',
+                asking: state == 'loading',
+                voiceAvailable: ready,
+                onConnect: () {},
+                onStop: () {},
+                onDescribe: () {},
+                onRecord: () {},
+              ),
+            ),
+          ),
+        ),
+      );
+      await tester.pumpAndSettle();
+      expect(tester.takeException(), isNull);
+      await expectLater(
+        find.byKey(const ValueKey('preview-render')),
+        matchesGoldenFile('goldens/md3_$state.png'),
+      );
+    });
+  }
+}
+
+/// Deterministic test double for the real camera texture; never used in the app.
+class _CameraStandIn extends StatelessWidget {
+  const _CameraStandIn();
+  @override
+  Widget build(BuildContext context) => const ColoredBox(
+    color: Color(0xFFDDE5DC),
+    child: Center(
+      child: Icon(Icons.videocam_outlined, size: 42, color: Color(0xFF6A8477)),
+    ),
+  );
+}
