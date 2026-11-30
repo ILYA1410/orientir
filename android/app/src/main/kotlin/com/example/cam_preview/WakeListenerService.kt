@@ -196,6 +196,8 @@ class WakeListenerService : Service() {
             }
         } catch (error: Exception) {
             android.util.Log.w("OrientirWake", "Wake listener stopped", error)
+        } catch (error: LinkageError) {
+            android.util.Log.w("OrientirWake", "Wake listener could not load its native library", error)
         } finally {
             ui.post { if (running) stopSelf() }
         }

@@ -1,6 +1,6 @@
 [CmdletBinding()]
 param(
-    [ValidateSet('Emulator', 'Phone', 'Debug')]
+    [ValidateSet('Emulator', 'Phone', 'Release', 'Debug')]
     [string]$Target = 'Emulator'
 )
 
@@ -39,6 +39,7 @@ try {
     $buildOptions = switch ($Target) {
         'Emulator' { '--release'; '--split-per-abi'; '--target-platform'; 'android-x64' }
         'Phone' { '--release'; '--target-platform'; 'android-arm64' }
+        'Release' { '--release'; '--split-per-abi'; '--target-platform'; 'android-arm64,android-x64' }
         'Debug' { '--debug' }
     }
     & $flutter build apk --no-pub @buildOptions
