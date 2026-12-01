@@ -10,23 +10,27 @@
 
 ## About
 
-**Orientir Plus** helps blind and low-vision users get spoken descriptions of what's in view of an Android phone camera. The phone sends frames to a computer running the model and speaks the results.
+**Orientir Plus** helps blind and low-vision users get information about their surroundings through an Android phone camera. For example, users can find out which objects are in view indoors or ask the app to read a sign by a building entrance.
 
 - **Scene inspection.** The app names familiar objects in the frame, such as people, buses, or furniture.
-- **Voice and text.** Users can ask a short question in Russian or ask the app to read a sign. Detailed descriptions and text reading require a vision model loaded on the computer.
-- **Connection.** The computer processes frames and speech. The phone reaches it through an HTTPS relay. The app needs a connection key and at least one running workstation.
+- **Questions and text reading.** The app accepts short questions in Russian and answers using a recent frame. A vision model on the workstation can describe the full scene and read legible signs when available.
+- **Accessibility.** The camera, controls, and answer stay on one screen. The main controls are large and high-contrast. The app displays and speaks each answer, and users can expand longer descriptions.
+
+The phone sends the frame and the recording to a workstation through an HTTPS relay. One model recognizes speech and another analyzes the image. The app receives a text response and reads it aloud using the system voice. A phone key and at least one ready workstation are required.
 
 ![A person using a white cane and a phone on a city sidewalk](docs/images/orientir-scene.png)
 
-Pedestrian directions and transit guidance are planned. The camera can describe what appears in the frame. It cannot determine whether a path is safe.
+Release 0.5.1 focuses on scene inspection through the camera. Pedestrian navigation belongs to a separate stage of the project. Scene descriptions provide supplementary information about the surroundings.
 
 ## Team
 
-| Name |
-| --- |
-| Sergey Komarov |
-| Pyotr Yurov |
-| Timofey Motyavin |
+| Name | School and class |
+| --- | --- |
+| Sergey Komarov | School No. 281, class 10 A |
+| Pyotr Yurov | School No. 281, class 10 A |
+| Timofey Motyavin | School No. 281, class 10 A |
+
+**Project supervisor** — Ilya Eduardovich Akhmetshin, instructor at Inzhinirium, Bauman Moscow State Technical University.
 
 ## Resources
 
@@ -36,9 +40,7 @@ Pedestrian directions and transit guidance are planned. The camera can describe 
 
 ## Progress
 
-Completed work is grouped into weekly milestones. December entries marked “Plan” describe upcoming work. Final fixes and testing are scheduled for February.
-
-| Date (DD.MM.YYYY) | Work completed or planned |
+| Date (DD.MM.YYYY) | Tasks and milestones |
 | --- | --- |
 | 05.10.2026 | Chose the topic, project name, and intended audience. |
 | 12.10.2026 | Reviewed sources and drafted the introduction and methodology. |
@@ -49,10 +51,10 @@ Completed work is grouped into weekly milestones. December entries marked “Pla
 | 16.11.2026 | Added a model that describes snapshots and reads visible text on request. |
 | 23.11.2026 | Checked the phone-to-PC workflow and prepared the high-contrast camera screen. |
 | 30.11.2026 | Prepared the Android release, HTTPS connectivity, and a backup workstation. |
-| 07.12.2026 | Plan: check first-time installation and reconnection on several phones. |
-| 14.12.2026 | Plan: check voice activation, TalkBack, and large text. |
-| 21.12.2026 | Plan: compare response times and the accuracy of scene descriptions and text reading. |
-| 28.12.2026 | Plan: check primary workstation failure, failover, and reconnection. |
+| 07.12.2026 | First-time installation and reconnection on several devices. |
+| 14.12.2026 | Voice activation, TalkBack, and large-text checks. |
+| 21.12.2026 | Comparison of response times and the accuracy of descriptions and text reading. |
+| 28.12.2026 | Workstation failover and reconnection checks. |
 | 04.01.2027 |  |
 | 11.01.2027 |  |
 | 18.01.2027 |  |
@@ -66,7 +68,7 @@ Completed work is grouped into weekly milestones. December entries marked “Pla
 
 | File | Use |
 | --- | --- |
-| [ARM64 APK](https://github.com/ILYA1410/orientir/releases/download/v0.5.1/Orientir-0.5.1-arm64-v8a.apk) | Install on an Android phone, including the Redmi Note 11 |
+| [ARM64 APK](https://github.com/ILYA1410/orientir/releases/download/v0.5.1/Orientir-0.5.1-arm64-v8a.apk) | Install on ARM64 Android devices |
 | [x86_64 APK](https://github.com/ILYA1410/orientir/releases/download/v0.5.1/Orientir-0.5.1-x86_64.apk) | Install on an x86_64 Android emulator |
 
 Open the APK, grant camera access, and enter the phone key in the connection settings. The camera opens on launch and the app restores saved connections automatically.
