@@ -191,9 +191,11 @@ def create_app(
     async def health(request: Request):
         authorize(request)
         vision = app.state.vision
+        selected = await asyncio.to_thread(vision.resolve) if vision else None
         return {"ok": True, "speech": app.state.asr is not None,
                 "vlm_configured": vision is not None,
-                "vision_ready": bool(vision and await asyncio.to_thread(vision.resolve))}
+                "vision_ready": selected is not None,
+                "vision_model": selected[0] if selected else None}
 
     @app.post("/frame")
     async def frame(request: Request):

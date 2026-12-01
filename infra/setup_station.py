@@ -129,7 +129,8 @@ def main():
         if args.install_only:
             print("Окружение рабочей станции готово.")
             return 0
-        return subprocess.call([str(python), "-u", "-B", "infra/start_station.py"], cwd=ROOT)
+        subprocess.Popen([str(python.with_name("pythonw.exe")), "-B", "infra/station_app.pyw"], cwd=ROOT)
+        return 0
     except (EOFError, KeyboardInterrupt):
         print("Установка остановлена.")
         return 1

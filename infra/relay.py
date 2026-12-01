@@ -4,10 +4,12 @@ import base64
 import hmac
 import json
 import re
+import secrets
 import ssl
 import threading
 import time
 import uuid
+from collections import OrderedDict
 from dataclasses import dataclass
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
@@ -17,6 +19,8 @@ HEARTBEAT_TTL = 8
 MAX_JPEG = 512 * 1024
 MAX_AUDIO = 8 * 16_000 * 2
 MAX_RESULT = 16_384
+CLIENT_TTL = 30
+MAX_ACTIVE_CLIENTS = 128
 
 @dataclass
 class Workstation:
@@ -37,6 +41,17 @@ class Broker:
         self.phone_token = config["phone_token"]
         self.stations = {name: Workstation(token) for name, token in config["stations"].items()}
         self.changed = threading.Condition()
+        self.client_secret = secrets.token_bytes(32)
+        self.clients = OrderedDict()
+
+    def note_client(self, address):
+        identifier = hmac.digest(self.client_secret, address.encode("ascii"), "sha256").hex()[:16]
+        with self.changed:
+            self.clients[identifier] = time.monotonic()
+            self.clients.move_to_end(identifier)
+            if len(self.clients) > MAX_ACTIVE_CLIENTS:
+                self.clients.popitem(last=False)
+        return identifier
 
     def health(self):
         with self.changed:
@@ -45,8 +60,10 @@ class Broker:
                 return 503, {"detail": "Нет рабочих станций на связи. Повторите позже."}
             return 200, {"ok": True, "speech": any(s.speech for s in online), "relay": True}
 
-    def dispatch(self, path, media):
+    def dispatch(self, path, media, client=None):
         job = {"id": uuid.uuid4().hex, "path": path, "media": base64.b64encode(media).decode()}
+        if client:
+            job["client"] = client
         tried = set()
         until = time.monotonic() + (3 if path == "/frame" else 43)
         with self.changed:
@@ -81,11 +98,15 @@ class Broker:
     def worker(self, station, action, data):
         with self.changed:
             if action == "heartbeat":
-                station.seen = time.monotonic()
+                now = station.seen = time.monotonic()
                 station.ready = data.get("ready") is True
                 station.speech = data.get("speech") is True
                 station.vision = data.get("vision") is True
                 self.changed.notify_all()
+                if data.get("monitor") is True:
+                    while self.clients and now - next(iter(self.clients.values())) > CLIENT_TTL:
+                        self.clients.popitem(last=False)
+                    return 200, {"clients": list(reversed(self.clients))}
                 return 200, {}
             if action == "result":
                 if station.pending and data.get("id") == station.pending["id"]:
@@ -95,7 +116,8 @@ class Broker:
                         return 400, {}
                     station.result = status, result
                     self.changed.notify_all()
-                return 200, {}
+                    return 200, {"accepted": True}
+                return 200, {"accepted": False}
             deadline = time.monotonic() + 12
             while time.monotonic() < deadline:
                 if station.online() and station.pending and not station.assigned:
@@ -173,9 +195,11 @@ class Handler(BaseHTTPRequestHandler):
             if not self.authenticated("X-Orientir-Code", broker.phone_token):
                 return self.send_json(401, {"detail": "Проверьте код подключения."})
             if self.command == "GET" and url.path == "/health" and not url.query:
+                broker.note_client(self.client_address[0])
                 return self.send_json(*broker.health())
             if self.command == "POST" and url.path == "/frame" and not url.query:
-                return self.send_json(*broker.dispatch("/frame", self.read_body(MAX_JPEG)))
+                body = self.read_body(MAX_JPEG)
+                return self.send_json(*broker.dispatch("/frame", body, broker.note_client(self.client_address[0])))
             if self.command == "POST" and url.path == "/ask":
                 query = parse_qs(url.query)
                 jpeg = query.get("jpeg_bytes", [])
@@ -187,7 +211,8 @@ class Handler(BaseHTTPRequestHandler):
                 if mode not in ([], ["read"]):
                     raise ValueError("invalid mode")
                 path = f"/ask?jpeg_bytes={jpeg[0]}" + ("&mode=read" if mode else "")
-                return self.send_json(*broker.dispatch(path, self.read_body(int(jpeg[0]) + MAX_AUDIO)))
+                body = self.read_body(int(jpeg[0]) + MAX_AUDIO)
+                return self.send_json(*broker.dispatch(path, body, broker.note_client(self.client_address[0])))
             self.send_json(404, {"detail": "Нет такого адреса."})
         except (ValueError, UnicodeError):
             self.send_json(400, {"detail": "Некорректный запрос."})

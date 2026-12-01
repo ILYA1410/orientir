@@ -6,7 +6,8 @@ import os
 import socket
 import subprocess
 import sys
-import time
+import threading
+from time import monotonic
 from pathlib import Path
 from urllib.parse import urlsplit
 from urllib.request import urlopen
@@ -22,7 +23,26 @@ def vision_models():
         return None
 
 
-def prepare_model(config):
+def model_command(args, timeout, stopping):
+    if stopping.is_set():
+        return False
+    with subprocess.Popen(args, creationflags=subprocess.CREATE_NO_WINDOW) as process:
+        try:
+            deadline = monotonic() + timeout
+            while not stopping.wait(0.25):
+                result = process.poll()
+                if result is not None:
+                    if result:
+                        raise subprocess.CalledProcessError(result, args)
+                    return True
+                if monotonic() >= deadline:
+                    raise subprocess.TimeoutExpired(args, timeout)
+            return False
+        finally:
+            terminate(process)
+
+
+def prepare_model(config, stopping):
     models = vision_models()
     if models and any(
         (model.get("capabilities") or {}).get("vision") and model.get("loaded_instances")
@@ -35,16 +55,17 @@ def prepare_model(config):
         return
     try:
         if models is None:
-            subprocess.run(
+            if not model_command(
                 [str(cli), "server", "start", "--bind", "127.0.0.1", "--port", "1234"],
-                check=True, timeout=30,
-            )
+                30, stopping,
+            ):
+                return
         model = config.get("model", "qwen3-vl-4b-instruct")
         if model:
-            subprocess.run(
+            model_command(
                 [str(cli), "load", model, "--context-length", "4096",
                  "--parallel", "1", "--gpu", "max", "-y"],
-                check=True, timeout=180,
+                180, stopping,
             )
     except (OSError, subprocess.SubprocessError):
         print("LM Studio не готова. Если модель не запущена, доступен режим YOLO.")
@@ -60,7 +81,7 @@ def terminate(process):
             process.wait()
 
 
-def start(config_path):
+def start(config_path, monitor, stopping):
     config = json.loads(config_path.read_text(encoding="utf-8"))
     upstream = urlsplit(config["relay"])
     local = urlsplit(config["local"])
@@ -77,33 +98,51 @@ def start(config_path):
     backend_env.update(ORIENTIR_LOCAL_CODE=config["local_code"])
     backend_env.setdefault("OMP_NUM_THREADS", "2")
     backend_env.setdefault("MKL_NUM_THREADS", "2")
-    prepare_model(config)
     children = []
+    model_thread = threading.Thread(target=prepare_model, args=(config, stopping), daemon=True)
     try:
-        print("Запускаю обработчик и соединение с релэем.", flush=True)
+        print("Запускаю рабочую станцию.", flush=True)
         children.append(subprocess.Popen(
             [sys.executable, "-u", "server.py", "--host", "127.0.0.1",
              "--port", str(local.port), "--vlm", "auto"],
-            cwd=ROOT, env=backend_env,
+            cwd=ROOT, env=backend_env, stdin=subprocess.DEVNULL,
         ))
+        worker_args = [sys.executable, "-u", "infra/worker.py", "--config", str(config_path)]
+        if monitor:
+            worker_args.append("--monitor")
         children.append(subprocess.Popen(
-            [sys.executable, "-u", "infra/worker.py", "--config", str(config_path)],
-            cwd=ROOT,
+            worker_args, cwd=ROOT, stdin=subprocess.DEVNULL,
         ))
+        model_thread.start()
         while all(process.poll() is None for process in children):
-            time.sleep(0.4)
+            if stopping.wait(0.25):
+                return 0
         print("Обработчик или соединение остановилось. Проверьте сообщения выше.")
         return 1
     finally:
+        stopping.set()
         for process in reversed(children):
             terminate(process)
+        if model_thread.ident is not None:
+            model_thread.join(timeout=3)
 
 
 def main():
     parser = argparse.ArgumentParser()
     parser.add_argument("--config", type=Path, default=ROOT / "infra" / "worker.local.json")
+    parser.add_argument("--monitor", action="store_true")
     args = parser.parse_args()
     config_path = args.config.resolve()
+    stopping = threading.Event()
+
+    def stop_on_input_closed():
+        try:
+            os.read(sys.stdin.fileno(), 1)
+        finally:
+            stopping.set()
+
+    if args.monitor:
+        threading.Thread(target=stop_on_input_closed, daemon=True).start()
     try:
         if not config_path.is_file():
             print(f"Нет конфигурации станции: {config_path}.")
@@ -118,7 +157,7 @@ def main():
             except OSError:
                 print("Эта рабочая станция уже запущена.")
                 return 0
-            return start(config_path)
+            return start(config_path, args.monitor, stopping)
     except KeyboardInterrupt:
         return 0
     except (OSError, ValueError, KeyError) as error:

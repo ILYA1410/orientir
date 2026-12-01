@@ -2,7 +2,7 @@ import concurrent.futures
 import unittest
 from unittest.mock import patch
 
-from infra.relay import Broker, HEARTBEAT_TTL
+from infra.relay import Broker, CLIENT_TTL, HEARTBEAT_TTL, MAX_ACTIVE_CLIENTS
 
 
 class RelayTest(unittest.TestCase):
@@ -39,6 +39,26 @@ class RelayTest(unittest.TestCase):
             self.assertEqual(self.broker.health()[0], 200)
         with patch("infra.relay.time.monotonic", return_value=100 + HEARTBEAT_TTL):
             self.assertEqual(self.broker.health()[0], 503)
+
+    def test_monitor_only_returns_active_anonymous_clients(self):
+        with patch("infra.relay.time.monotonic", return_value=100):
+            old = self.broker.note_client("192.0.2.1")
+            other = self.broker.note_client("192.0.2.2")
+            self.assertNotEqual(old, other)
+            self.assertRegex(old, r"^[0-9a-f]{16}$")
+        with patch("infra.relay.time.monotonic", return_value=101 + CLIENT_TTL):
+            self.assertEqual(self.broker.note_client("192.0.2.2"), other)
+            self.assertEqual(self.broker.worker(self.primary, "heartbeat", {"monitor": True}),
+                             (200, {"clients": [other]}))
+            self.assertEqual(self.broker.worker(self.backup, "heartbeat", {}), (200, {}))
+
+    def test_recent_clients_are_bounded(self):
+        oldest = self.broker.note_client("192.0.2.1")
+        for i in range(MAX_ACTIVE_CLIENTS):
+            self.broker.note_client(f"2001:db8::{i:x}")
+        _, payload = self.broker.worker(self.primary, "heartbeat", {"monitor": True})
+        self.assertEqual(len(payload["clients"]), MAX_ACTIVE_CLIENTS)
+        self.assertNotIn(oldest, payload["clients"])
 
     def test_prefers_available_vision_model(self):
         self.mark(self.primary, vision=False)
