@@ -7,7 +7,7 @@
 - [GigaAM](https://github.com/salute-developers/GigaAM/tree/7447938d791c4f3e643386ee22c33777004293a5) и веса GigaAM v3 — MIT согласно репозиторию разработчика. Используется `v3_e2e_rnnt`; веса и токенизатор скачиваются с CDN разработчика отдельно от исходного кода проекта. Зависимость закреплена на ревизии `7447938d791c4f3e643386ee22c33777004293a5`.
 - [PyTorch](https://github.com/pytorch/pytorch/blob/main/LICENSE) и [TorchAudio](https://github.com/pytorch/audio/blob/main/LICENSE) — BSD-style; лицензии сторонних компонентов находятся в их дистрибутивах.
 - Flutter и Dart-пакеты указаны в `pubspec.lock`. Лицензии пакетов доступны через стандартный реестр лицензий Flutter и в самих пакетах.
-- Индикатор Material 3 Expressive: [material3_indicators](https://github.com/JAICHANGPARK/material3_indicators), MIT, Copyright (c) 2026 JAICHANGPARK. Полный текст лицензии входит в пакет и стандартный реестр лицензий Flutter.
+- Индикатор Material 3 Expressive в версиях до 0.5.2: [material3_indicators](https://github.com/JAICHANGPARK/material3_indicators), MIT, Copyright (c) 2026 JAICHANGPARK. Полный текст лицензии входит в пакет и стандартный реестр лицензий Flutter тех выпусков.
 - Qwen и офлайн-голос устанавливаются отдельно. Лицензия официальной [Qwen3-VL-2B-Instruct](https://huggingface.co/Qwen/Qwen3-VL-2B-Instruct) — Apache-2.0. У производных моделей и голосов могут быть собственные условия.
 # Android voice activation
 

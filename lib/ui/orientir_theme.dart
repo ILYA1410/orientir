@@ -1,17 +1,16 @@
 import 'package:flutter/material.dart';
 
 abstract final class OrientirColors {
-  static const canvas = Color(0xFFF7FAFC);
-  static const ink = Color(0xFF0A1924);
-  static const muted = Color(0xFF314551);
-  static const primary = Color(0xFF004742);
-  static const deep = Color(0xFF092A35);
-  static const camera = Color(0xFF071B25);
-  static const mint = Color(0xFFE1F0F2);
-  static const outline = Color(0xFF57727B);
-  static const yellow = Color(0xFFFFD15C);
-  static const sea = Color(0xFF076D64);
-  static const indicator = Color(0xFF83DAC4);
+  static const canvas = Color(0xFFF3F7FA);
+  static const ink = Color(0xFF051428);
+  static const muted = Color(0xFF24394E);
+  static const primary = Color(0xFF082341);
+  static const deep = Color(0xFF06162B);
+  static const camera = Color(0xFF0B2038);
+  static const mint = Color(0xFFDDF5FA);
+  static const outline = Color(0xFF496682);
+  static const yellow = Color(0xFFFFD559);
+  static const cyan = Color(0xFF02DAEE);
 }
 
 abstract final class OrientirMotion {
@@ -54,18 +53,18 @@ ThemeData orientirTheme() {
             color: OrientirColors.ink,
           ),
           titleMedium: const TextStyle(
-            fontSize: 20,
+            fontSize: 23,
             height: 1.3,
             fontWeight: FontWeight.w600,
             color: OrientirColors.ink,
           ),
           bodyLarge: const TextStyle(
-            fontSize: 19,
+            fontSize: 20,
             height: 1.4,
             color: OrientirColors.ink,
           ),
           bodyMedium: const TextStyle(
-            fontSize: 18,
+            fontSize: 19,
             height: 1.4,
             color: OrientirColors.ink,
           ),
@@ -75,7 +74,7 @@ ThemeData orientirTheme() {
             color: OrientirColors.muted,
           ),
           labelLarge: const TextStyle(
-            fontSize: 19,
+            fontSize: 20,
             height: 1.3,
             fontWeight: FontWeight.w600,
           ),
@@ -83,9 +82,9 @@ ThemeData orientirTheme() {
         .apply(fontFamily: 'Roboto'),
     filledButtonTheme: FilledButtonThemeData(
       style: FilledButton.styleFrom(
-        minimumSize: const Size.fromHeight(64),
-        padding: const EdgeInsets.symmetric(horizontal: 22, vertical: 18),
-        shape: const StadiumBorder(),
+        minimumSize: const Size.fromHeight(56),
+        padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 13),
+        shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(14)),
         animationDuration: OrientirMotion.quick,
       ),
     ),
@@ -95,8 +94,8 @@ ThemeData orientirTheme() {
         foregroundColor: OrientirColors.muted,
         textStyle: const TextStyle(
           fontFamily: 'Roboto',
-          fontSize: 16,
-          fontWeight: FontWeight.w500,
+          fontSize: 18,
+          fontWeight: FontWeight.w600,
         ),
         animationDuration: OrientirMotion.quick,
       ),

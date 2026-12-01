@@ -1,6 +1,5 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
-import 'package:material3_indicators/material3_indicators.dart';
 import 'package:orientir/ui/inspect_view.dart';
 import 'package:orientir/ui/orientir_theme.dart';
 
@@ -157,11 +156,11 @@ void main() {
     phoneSize(tester);
     await showWorkspace(tester, busy: true);
     await tester.pump(const Duration(milliseconds: 300));
-    expect(find.byType(M3LoadingIndicator), findsOneWidget);
+    expect(find.byType(CircularProgressIndicator), findsOneWidget);
     expect(find.text('Формирую ответ…'), findsOneWidget);
     await showWorkspace(tester, answer: 'В кадре стол.');
     await tester.pumpAndSettle();
-    expect(find.byType(M3LoadingIndicator), findsNothing);
+    expect(find.byType(CircularProgressIndicator), findsNothing);
   });
 
   testWidgets(
@@ -175,7 +174,7 @@ void main() {
         reducedMotion: true,
       );
       await tester.pump();
-      expect(find.byType(M3LoadingIndicator), findsNothing);
+      expect(find.byType(CircularProgressIndicator), findsNothing);
       expect(find.text('Формирую ответ…'), findsOneWidget);
       expect(
         tester.getSize(find.byKey(const ValueKey('camera-motion'))).height,

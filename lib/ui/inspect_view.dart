@@ -1,6 +1,7 @@
+import 'dart:math' as math;
+
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
-import 'package:material3_indicators/material3_indicators.dart';
 
 import 'orientir_theme.dart';
 
@@ -98,10 +99,10 @@ class InspectView extends StatelessWidget {
           child: ConstrainedBox(
             constraints: const BoxConstraints(maxWidth: 520),
             child: ListView(
-              padding: const EdgeInsets.fromLTRB(24, 26, 24, 24),
+              padding: const EdgeInsets.fromLTRB(16, 12, 16, 20),
               children: [
                 Row(
-                  crossAxisAlignment: CrossAxisAlignment.start,
+                  crossAxisAlignment: CrossAxisAlignment.center,
                   children: [
                     Expanded(
                       child: _Header(
@@ -112,7 +113,17 @@ class InspectView extends StatelessWidget {
                     if (onToggleLargeText != null)
                       PopupMenuButton<String>(
                         tooltip: 'Настройки',
-                        icon: const Icon(Icons.more_vert),
+                        constraints: const BoxConstraints(maxWidth: 330),
+                        position: PopupMenuPosition.under,
+                        icon: const Icon(Icons.menu_rounded, size: 27),
+                        style: IconButton.styleFrom(
+                          minimumSize: const Size.square(52),
+                          backgroundColor: OrientirColors.deep,
+                          foregroundColor: Colors.white,
+                          shape: RoundedRectangleBorder(
+                            borderRadius: BorderRadius.circular(14),
+                          ),
+                        ),
                         onSelected: (value) {
                           switch (value) {
                             case 'type':
@@ -271,9 +282,14 @@ class InspectView extends StatelessWidget {
           ),
           const SizedBox(height: 10),
         ],
-        FilledButton(
+        FilledButton.icon(
           onPressed: disabled || recording ? null : onDescribe,
-          child: const Text(
+          style: FilledButton.styleFrom(
+            backgroundColor: OrientirColors.yellow,
+            foregroundColor: OrientirColors.ink,
+          ),
+          icon: const Icon(Icons.center_focus_weak_rounded),
+          label: const Text(
             'Описать, что передо мной',
             textAlign: TextAlign.center,
           ),
@@ -367,7 +383,7 @@ class _Header extends StatelessWidget {
             child: Text(
               'ОРИЕНТИР',
               style: TextStyle(
-                fontSize: 17,
+                fontSize: 21,
                 fontWeight: FontWeight.w700,
                 color: OrientirColors.deep,
               ),
@@ -377,7 +393,7 @@ class _Header extends StatelessWidget {
       ),
       AnimatedContainer(
         duration: OrientirMotion.duration(context, OrientirMotion.quick),
-        padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 10),
+        padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 7),
         decoration: const ShapeDecoration(
           color: OrientirColors.mint,
           shape: StadiumBorder(),
@@ -406,7 +422,7 @@ class _Header extends StatelessWidget {
                     ? 'Подключаюсь…'
                     : 'Нужна связь',
                 style: const TextStyle(
-                  fontSize: 10,
+                  fontSize: 12,
                   fontWeight: FontWeight.w700,
                   color: OrientirColors.deep,
                 ),
@@ -420,32 +436,52 @@ class _Header extends StatelessWidget {
 }
 
 class OrientirMark extends StatelessWidget {
-  const OrientirMark({
-    super.key,
-    this.size = 28,
-    this.color = OrientirColors.yellow,
-  });
+  const OrientirMark({super.key, this.size = 28});
   final double size;
-  final Color color;
 
   @override
   Widget build(BuildContext context) => ExcludeSemantics(
     child: SizedBox.square(
       dimension: size,
-      child: DecoratedBox(
-        decoration: ShapeDecoration(
-          color: color,
-          shape: const StarBorder(
-            points: 8,
-            innerRadiusRatio: 0.70,
-            pointRounding: 0.40,
-            valleyRounding: 0.40,
-            rotation: 0,
-          ),
-        ),
-      ),
+      child: const CustomPaint(painter: _OrientirMarkPainter()),
     ),
   );
+}
+
+class _OrientirMarkPainter extends CustomPainter {
+  const _OrientirMarkPainter();
+
+  @override
+  void paint(Canvas canvas, Size size) {
+    canvas.save();
+    canvas.scale(size.width / 100, size.height / 100);
+    canvas.drawRRect(
+      RRect.fromRectAndRadius(
+        const Rect.fromLTWH(0, 0, 100, 100),
+        const Radius.circular(22),
+      ),
+      Paint()..color = OrientirColors.deep,
+    );
+    const ring = Rect.fromLTWH(12, 12, 76, 76);
+    final stroke = Paint()
+      ..color = OrientirColors.cyan
+      ..style = PaintingStyle.stroke
+      ..strokeWidth = 7;
+    const gap = 0.10;
+    canvas.drawArc(ring, -math.pi / 2 + gap, math.pi - 2 * gap, false, stroke);
+    canvas.drawArc(ring, math.pi / 2 + gap, math.pi - 2 * gap, false, stroke);
+    final arrow = Path()
+      ..moveTo(50, 22)
+      ..lineTo(69, 71)
+      ..lineTo(50, 59)
+      ..lineTo(31, 71)
+      ..close();
+    canvas.drawPath(arrow, Paint()..color = Colors.white);
+    canvas.restore();
+  }
+
+  @override
+  bool shouldRepaint(_OrientirMarkPainter oldDelegate) => false;
 }
 
 class _ConnectionPanel extends StatelessWidget {
@@ -666,43 +702,29 @@ class _CameraCard extends StatelessWidget {
   @override
   Widget build(BuildContext context) => Container(
     key: const ValueKey('camera-card'),
-    padding: const EdgeInsets.all(16),
+    padding: const EdgeInsets.all(10),
     decoration: BoxDecoration(
       color: OrientirColors.camera,
-      borderRadius: BorderRadius.circular(28),
+      borderRadius: BorderRadius.circular(18),
     ),
     child: Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
-        const Wrap(
-          alignment: WrapAlignment.spaceBetween,
-          crossAxisAlignment: WrapCrossAlignment.center,
-          spacing: 12,
-          runSpacing: 8,
-          children: [
-            Text(
-              'ПРЯМОЙ ОБЗОР',
-              style: TextStyle(
-                color: Colors.white,
-                fontSize: 11,
-                fontWeight: FontWeight.w700,
-              ),
+        const Padding(
+          padding: EdgeInsets.fromLTRB(4, 2, 4, 9),
+          child: Text(
+            'Камера',
+            style: TextStyle(
+              color: Colors.white,
+              fontSize: 17,
+              fontWeight: FontWeight.w700,
             ),
-            Text(
-              'В РЕАЛЬНОМ ВРЕМЕНИ',
-              style: TextStyle(
-                color: Color(0xFFD2E8DD),
-                fontSize: 10,
-                fontWeight: FontWeight.w700,
-              ),
-            ),
-          ],
+          ),
         ),
-        const SizedBox(height: 12),
         ClipRRect(
           borderRadius: BorderRadius.circular(4),
           child: AspectRatio(
-            aspectRatio: 1.20,
+            aspectRatio: 1.12,
             child: ExcludeSemantics(child: RepaintBoundary(child: preview)),
           ),
         ),
@@ -764,11 +786,7 @@ class _ProcessingCard extends StatelessWidget {
             duration: OrientirMotion.duration(context, OrientirMotion.medium),
             child: busy
                 ? const _ExpressiveLoader(size: 52)
-                : const OrientirMark(
-                    key: ValueKey('answer-ready'),
-                    size: 48,
-                    color: OrientirColors.sea,
-                  ),
+                : const OrientirMark(key: ValueKey('answer-ready'), size: 48),
           ),
         ),
         const SizedBox(width: 18),
@@ -792,7 +810,7 @@ class _ProcessingCard extends StatelessWidget {
               Text(
                 busy ? 'Рассматриваю снимок.' : 'Вот что видно на снимке.',
                 style: Theme.of(context).textTheme.bodySmall
-                    ?.copyWith(color: const Color(0xFFCDE7DC)),
+                    ?.copyWith(color: OrientirColors.mint),
               ),
             ],
           ),
@@ -813,16 +831,24 @@ class _ExpressiveLoader extends StatelessWidget {
   @override
   Widget build(BuildContext context) => Semantics(
     label: label,
-    child: MediaQuery.disableAnimationsOf(context)
-        ? OrientirMark(size: size, color: OrientirColors.indicator)
-        : RepaintBoundary(
-            child: M3LoadingIndicator(
-              size: size,
-              color: OrientirColors.indicator,
-              morphDuration: const Duration(milliseconds: 850),
-              rotationDuration: const Duration(milliseconds: 2800),
+    child: SizedBox.square(
+      dimension: size,
+      child: Stack(
+        alignment: Alignment.center,
+        children: [
+          OrientirMark(size: size * 0.8),
+          if (!MediaQuery.disableAnimationsOf(context))
+            const Positioned.fill(
+              child: ExcludeSemantics(
+                child: CircularProgressIndicator(
+                  strokeWidth: 2,
+                  color: OrientirColors.cyan,
+                ),
+              ),
             ),
-          ),
+        ],
+      ),
+    ),
   );
 }
 

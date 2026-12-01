@@ -33,7 +33,7 @@ void main() {
   testWidgets('Camera screen comes before connection setup', (tester) async {
     await tester.pumpWidget(const Orientir());
     await tester.pump();
-    expect(find.text('ПРЯМОЙ ОБЗОР'), findsOneWidget);
+    expect(find.text('Камера'), findsOneWidget);
     expect(find.text('Подключить рабочую станцию'), findsOneWidget);
     expect(find.text('Ключ доступа'), findsNothing);
     expect(find.text('Спросить голосом'), findsNothing);

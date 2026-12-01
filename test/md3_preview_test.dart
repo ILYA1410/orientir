@@ -35,7 +35,7 @@ void main() {
     await icons.load();
   });
 
-  for (final state in ['connection', 'live', 'loading', 'expanded']) {
+  for (final state in ['connection', 'live', 'loading', 'expanded', 'menu']) {
     testWidgets('MD3 $state reference render at 390x844', (tester) async {
       tester.view.physicalSize = const Size(390, 844);
       tester.view.devicePixelRatio = 1;
@@ -46,42 +46,68 @@ void main() {
       addTearDown(address.dispose);
       addTearDown(code.dispose);
       final ready = state != 'connection';
+      var wakeEnabled = false;
       await tester.pumpWidget(
-        MaterialApp(
-          theme: orientirTheme(),
-          debugShowCheckedModeBanner: false,
-          home: RepaintBoundary(
-            key: const ValueKey('preview-render'),
-            child: MediaQuery(
-              data: const MediaQueryData(disableAnimations: true),
-              child: InspectView(
-                address: address,
-                code: code,
-                preview: ready ? const _CameraStandIn() : null,
-                configuring: !ready,
-                serverReady: ready,
-                status: ready
-                    ? 'Осмотр включён. Сервер на связи.'
-                    : 'Сессия остановлена.',
-                summary: 'Перед вами стол. На нём кружка и книга.',
-                answer: state == 'expanded' ? _description : '',
-                asking: state == 'loading',
-                voiceAvailable: ready,
-                onConnect: () {},
-                onStop: () {},
-                onDescribe: () {},
-                onRecord: () {},
+        RepaintBoundary(
+          key: const ValueKey('preview-render'),
+          child: MaterialApp(
+            theme: orientirTheme(),
+            debugShowCheckedModeBanner: false,
+            builder: (context, child) => MediaQuery(
+              data: MediaQuery.of(context).copyWith(
+                disableAnimations: true,
+                textScaler: const TextScaler.linear(1.16),
               ),
+              child: child!,
+            ),
+            home: InspectView(
+              address: address,
+              code: code,
+              preview: ready ? const _CameraStandIn() : null,
+              configuring: !ready,
+              serverReady: ready,
+              status: ready
+                  ? 'Осмотр включён. Сервер на связи.'
+                  : 'Сессия остановлена.',
+              summary: 'Перед вами стол. На нём кружка и книга.',
+              answer: state == 'expanded' ? _description : '',
+              asking: state == 'loading',
+              voiceAvailable: ready,
+              largeText: true,
+              onConnect: () {},
+              onConfigure: () {},
+              onToggleLargeText: () {},
+              onToggleWake: () => wakeEnabled = true,
+              onRead: () {},
+              onStop: () {},
+              onDescribe: () {},
+              onRecord: () {},
             ),
           ),
         ),
       );
       await tester.pumpAndSettle();
+      if (state == 'menu') {
+        await tester.tap(find.byTooltip('Настройки'));
+        await tester.pumpAndSettle();
+        expect(find.text('Голосовая активация'), findsOneWidget);
+        expect(find.text('Крупный шрифт'), findsOneWidget);
+      }
       expect(tester.takeException(), isNull);
       await expectLater(
         find.byKey(const ValueKey('preview-render')),
         matchesGoldenFile('goldens/md3_$state.png'),
       );
+      if (state == 'menu') {
+        await tester.tap(
+          find.widgetWithText(
+            CheckedPopupMenuItem<String>,
+            'Голосовая активация',
+          ),
+        );
+        await tester.pumpAndSettle();
+        expect(wakeEnabled, isTrue);
+      }
     });
   }
 }

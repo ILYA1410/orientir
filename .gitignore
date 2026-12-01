@@ -16,4 +16,5 @@ coverage/
 .env*
 infra/worker.local.json
 infra/worker.local.lock
+infra/worker.local.json.*.tmp
 .DS_Store

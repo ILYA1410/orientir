@@ -743,7 +743,7 @@ class _InspectScreenState extends State<InspectScreen>
           )
         : null;
     return MediaQuery.withClampedTextScaling(
-      minScaleFactor: _largeText ? 1.12 : 1,
+      minScaleFactor: _largeText ? 1.16 : 1,
       child: InspectView(
         address: _address,
         code: _code,
