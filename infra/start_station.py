@@ -1,74 +1,102 @@
 """Start the local backend and its outbound relay worker together."""
 import argparse
+from hashlib import sha256
 import json
 import msvcrt
 import os
+from pathlib import Path
+import re
 import socket
+import shutil
 import subprocess
 import sys
 import threading
-from time import monotonic
-from pathlib import Path
 from urllib.parse import urlsplit
-from urllib.request import urlopen
 
 ROOT = Path(__file__).resolve().parents[1]
 
 
-def vision_models():
-    try:
-        with urlopen("http://127.0.0.1:1234/api/v1/models", timeout=2) as response:
-            return json.load(response)["models"]
-    except (OSError, ValueError, KeyError):
-        return None
+class StationVision:
+    """Track the model instance loaded for this workstation and its local API."""
 
-
-def model_command(args, timeout, stopping):
-    if stopping.is_set():
-        return False
-    with subprocess.Popen(args, creationflags=subprocess.CREATE_NO_WINDOW) as process:
-        try:
-            deadline = monotonic() + timeout
-            while not stopping.wait(0.25):
-                result = process.poll()
-                if result is not None:
-                    if result:
-                        raise subprocess.CalledProcessError(result, args)
-                    return True
-                if monotonic() >= deadline:
-                    raise subprocess.TimeoutExpired(args, timeout)
-            return False
-        finally:
-            terminate(process)
-
-
-def prepare_model(config, stopping):
-    models = vision_models()
-    if models and any(
-        (model.get("capabilities") or {}).get("vision") and model.get("loaded_instances")
-        for model in models
-    ):
-        return
-    cli = Path.home() / ".lmstudio" / "bin" / "lms.exe"
-    if not cli.is_file():
-        print("CLI LM Studio не найден. Если модель не запущена, доступен режим YOLO.")
-        return
-    try:
-        if models is None:
-            if not model_command(
-                [str(cli), "server", "start", "--bind", "127.0.0.1", "--port", "1234"],
-                30, stopping,
-            ):
-                return
-        model = config.get("model", "qwen3-vl-4b-instruct")
+    def __init__(self, config_path, model):
+        if model is not None and not isinstance(model, str):
+            raise ValueError("Укажите имя модели LM Studio или null в поле model.")
+        self.cli = Path(shutil.which("lms.exe") or Path.home() / ".lmstudio" / "bin" / "lms.exe")
+        self.model = model
+        self.identifier = ""
         if model:
-            model_command(
-                [str(cli), "load", model, "--context-length", "4096",
-                 "--parallel", "1", "--gpu", "max", "-y"],
-                180, stopping,
-            )
-    except (OSError, subprocess.SubprocessError):
-        print("LM Studio не готова. Если модель не запущена, доступен режим YOLO.")
+            label = re.sub(r"[^a-zA-Z0-9_-]", "-", model.rsplit("/", 1)[-1])[:38]
+            digest = sha256(f"{os.path.normcase(config_path)}\0{model}".encode("utf-8")).hexdigest()[:10]
+            self.identifier = f"{label}-orientir-{digest}"
+        self.started_api = False
+        self.requested_model = False
+
+    def command(self, *args, timeout=10):
+        return subprocess.check_output(
+            [str(self.cli), *args], stdin=subprocess.DEVNULL, stderr=subprocess.STDOUT,
+            encoding="utf-8", errors="replace", timeout=timeout,
+            creationflags=subprocess.CREATE_NO_WINDOW,
+        )
+
+    def server_status(self):
+        return json.loads(self.command("server", "status", "--json", "--quiet"))
+
+    def instances(self):
+        return {entry["identifier"] for entry in json.loads(self.command("ps", "--json"))}
+
+    def prepare(self, stopping):
+        if not self.model or stopping.is_set():
+            return
+        if not self.cli.is_file():
+            print("CLI LM Studio не найден. Доступен режим YOLO.", flush=True)
+            return
+        try:
+            status = self.server_status()
+            if stopping.is_set():
+                return
+            if status["running"]:
+                if status["port"] != 1234:
+                    print("LM Studio работает на другом порту. Доступен режим YOLO.", flush=True)
+                    return
+            else:
+                self.started_api = True
+                self.command("server", "start", "--bind", "127.0.0.1", "--port", "1234", timeout=30)
+            if stopping.is_set():
+                return
+            loaded = self.instances()
+            if stopping.is_set():
+                return
+            self.requested_model = True
+            if self.identifier not in loaded:
+                print(f"Загружаю модель {self.model}.", flush=True)
+                self.command("load", self.model, "--identifier", self.identifier, "--context-length", "4096",
+                             "--parallel", "1", "-y", timeout=180)
+            print(f"Модель {self.model} готова.", flush=True)
+        except (OSError, ValueError, KeyError, TypeError, subprocess.SubprocessError) as error:
+            print(f"LM Studio не готова ({type(error).__name__}). Доступен режим YOLO.", flush=True)
+
+    def close(self):
+        if not (self.requested_model or self.started_api):
+            return True
+        try:
+            loaded = self.instances()
+            if self.requested_model and self.identifier in loaded:
+                self.command("unload", self.identifier, timeout=25)
+                loaded = self.instances()
+                if self.identifier in loaded:
+                    print(f"LM Studio всё ещё показывает модель {self.model} как загруженную.", flush=True)
+                    return False
+                print(f"Модель {self.model} выгружена из памяти.", flush=True)
+            if self.started_api and not loaded:
+                status = self.server_status()
+                if status["running"] and status["port"] == 1234:
+                    self.command("server", "stop", timeout=15)
+                    print("Локальный API LM Studio остановлен.", flush=True)
+            return True
+        except (OSError, ValueError, KeyError, TypeError, subprocess.SubprocessError) as error:
+            print(f"Не удалось освободить ресурсы LM Studio ({type(error).__name__}). Проверьте LM Studio.", flush=True)
+            return False
 
 
 def terminate(process):
@@ -99,12 +127,14 @@ def start(config_path, monitor, stopping):
     backend_env.setdefault("OMP_NUM_THREADS", "2")
     backend_env.setdefault("MKL_NUM_THREADS", "2")
     children = []
-    model_thread = threading.Thread(target=prepare_model, args=(config, stopping), daemon=True)
+    vision = StationVision(config_path, config.get("model", "qwen3-vl-4b-instruct"))
+    model_thread = threading.Thread(target=vision.prepare, args=(stopping,))
+    result = 0
     try:
         print("Запускаю рабочую станцию.", flush=True)
         children.append(subprocess.Popen(
             [sys.executable, "-u", "server.py", "--host", "127.0.0.1",
-             "--port", str(local.port), "--vlm", "auto"],
+             "--port", str(local.port), "--vlm", vision.identifier],
             cwd=ROOT, env=backend_env, stdin=subprocess.DEVNULL,
         ))
         worker_args = [sys.executable, "-u", "infra/worker.py", "--config", str(config_path)]
@@ -114,17 +144,24 @@ def start(config_path, monitor, stopping):
             worker_args, cwd=ROOT, stdin=subprocess.DEVNULL,
         ))
         model_thread.start()
-        while all(process.poll() is None for process in children):
-            if stopping.wait(0.25):
-                return 0
-        print("Обработчик или соединение остановилось. Проверьте сообщения выше.")
-        return 1
+        while not stopping.wait(0.25):
+            if any(process.poll() is not None for process in children):
+                print("Обработчик или соединение остановилось. Проверьте сообщения выше.", flush=True)
+                result = 1
+                break
+    except KeyboardInterrupt:
+        pass
     finally:
         stopping.set()
-        for process in reversed(children):
-            terminate(process)
-        if model_thread.ident is not None:
-            model_thread.join(timeout=3)
+        try:
+            for process in reversed(children):
+                terminate(process)
+        finally:
+            if model_thread.ident is not None:
+                model_thread.join()
+            if not vision.close():
+                result = 1
+    return result
 
 
 def main():

@@ -2,6 +2,7 @@
 
 import argparse
 from collections import deque
+from ctypes import windll
 from datetime import datetime
 import json
 import os
@@ -16,6 +17,7 @@ from worker import EVENT_PREFIX
 
 
 ROOT = Path(__file__).resolve().parents[1]
+WINDOW_ICON = Path(__file__).resolve().with_name("orientir.ico")
 MAX_ROWS = 100
 BLUE = "#0A2944"
 INK = "#122538"
@@ -38,6 +40,8 @@ class StationWindow:
         self.active = False
 
         root.title("Ориентир Плюс — рабочая станция")
+        if WINDOW_ICON.is_file():
+            root.iconbitmap(default=str(WINDOW_ICON))
         root.geometry("1050x720")
         root.minsize(770, 600)
         root.configure(background=SURFACE)
@@ -171,7 +175,7 @@ class StationWindow:
     def stop(self):
         if self.process and not self.process.stdin.closed:
             self.stop_button.configure(state="disabled")
-            self.notice.configure(text="Останавливаю станцию…")
+            self.notice.configure(text="Останавливаю процессы и выгружаю модель…")
             self.process.stdin.close()
 
     def close(self):
@@ -288,6 +292,7 @@ def main():
     parser = argparse.ArgumentParser()
     parser.add_argument("--config", type=Path, default=ROOT / "infra" / "worker.local.json")
     args = parser.parse_args()
+    windll.shell32.SetCurrentProcessExplicitAppUserModelID("Orientir.Plus.Station")
     root = tk.Tk()
     app = StationWindow(root, args.config.resolve())
     root.after_idle(app.start)

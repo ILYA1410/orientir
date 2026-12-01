@@ -1,6 +1,9 @@
 import json
 import os
+from pathlib import Path
+import shutil
 import socket
+from tempfile import TemporaryDirectory
 from threading import Thread
 from time import monotonic, sleep
 import unittest
@@ -37,6 +40,14 @@ class SpeechStartupTest(unittest.IsolatedAsyncioTestCase):
                     self.assertIsNone(app.state.asr)
                     self.assertIsNotNone(app.state.detector)
         self.assertIn("missing weights", " ".join(logs.output))
+
+    async def test_detector_can_load_from_unicode_project_path(self):
+        with TemporaryDirectory(prefix="Ориентир ") as directory:
+            model = Path(directory) / "yolov8n.onnx"
+            shutil.copyfile(ROOT / model.name, model)
+            app = create_app(model, code="12345678")
+            async with app.router.lifespan_context(app):
+                self.assertIsNotNone(app.state.detector)
 
 
 class ServerTest(unittest.TestCase):

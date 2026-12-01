@@ -60,7 +60,8 @@ def validate_jpeg(jpeg: bytes) -> None:
 
 class Detector:
     def __init__(self, model: Path):
-        self.net = cv2.dnn.readNetFromONNX(str(model))
+        model_bytes = np.frombuffer(model.read_bytes(), dtype=np.uint8)
+        self.net = cv2.dnn.readNetFromONNX(model_bytes)
         self.lock = Lock()
 
     def detect(self, jpeg: bytes) -> list[dict]:

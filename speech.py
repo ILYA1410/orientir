@@ -26,6 +26,9 @@ class SpeechRecognizer:
         self._torch = torch
         self._device = torch.device(device)
         self._lock = Lock()
+        # On Windows, SentencePiece can open the relative cache path under a Unicode project path.
+        if cache.is_absolute() and cache.is_relative_to(Path.cwd()):
+            cache = cache.relative_to(Path.cwd())
         self._model = gigaam.load_model(
             model_name,
             device=device,
