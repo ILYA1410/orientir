@@ -34,7 +34,8 @@
 
 ## Материалы
 
-- [Документация проекта](https://drive.google.com/drive/folders/1EBsTP-q1SbxnTxcNimr7OtmbBELNIYJq?usp=sharing)
+- [Документация проекта](https://docs.google.com/document/d/16N1CsvoQIpFzEvc8ee1KBn4GZ19q8PfW/edit)
+- [Презентация проекта](https://docs.google.com/presentation/d/1ee4-OYMk5CXkNv_OHZYn45NfUqU7KrOH/edit)
 - [Описание интерфейса](DESIGN.md)
 - [Лицензия](LICENSE)
 

@@ -34,7 +34,8 @@ Release 0.5.2 focuses on scene inspection through the camera. Pedestrian navigat
 
 ## Resources
 
-- [Project documentation](https://drive.google.com/drive/folders/1EBsTP-q1SbxnTxcNimr7OtmbBELNIYJq?usp=sharing)
+- [Project documentation (Russian)](https://docs.google.com/document/d/16N1CsvoQIpFzEvc8ee1KBn4GZ19q8PfW/edit)
+- [Project presentation (Russian)](https://docs.google.com/presentation/d/1ee4-OYMk5CXkNv_OHZYn45NfUqU7KrOH/edit)
 - [Interface design](DESIGN.md)
 - [License](LICENSE)
 
