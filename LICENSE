@@ -1,21 +1,25 @@
-MIT License
+Ориентир Плюс
+Условия использования авторских материалов проекта
 
-Copyright (c) 2026 Комаров Сергей 
+Авторство проекта
+Команда 10 "A" класса школы №281 и Инжинириум МГТУ им. Баумана
 
-Permission is hereby granted, free of charge, to any person obtaining a copy
-of this software and associated documentation files (the "Software"), to deal
-in the Software without restriction, including without limitation the rights
-to use, copy, modify, merge, publish, distribute, sublicense, and/or sell
-copies of the Software, and to permit persons to whom the Software is
-furnished to do so, subject to the following conditions:
+Все права на авторские материалы проекта сохранены за их правообладателями.
+Эти условия применяются в пределах прав, которыми они распоряжаются.
 
-The above copyright notice and this permission notice shall be included in all
-copies or substantial portions of the Software.
+Разрешено просматривать документацию и исходный код, скачивать и устанавливать
+официальные сборки и запускать приложение и сопровождающий его обработчик
+для личного использования и оценки проекта.
 
-THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR
-IMPLIED, INCLUDING BUT NOT LIMITED TO THE WARRANTIES OF MERCHANTABILITY,
-FITNESS FOR A PARTICULAR PURPOSE AND NONINFRINGEMENT. IN NO EVENT SHALL THE
-AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER
-LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM,
-OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
-SOFTWARE.
+Для изменения, публикации изменений, повторного распространения исходников
+или сборок и коммерческого использования требуется предварительное письменное
+разрешение соответствующих правообладателей, кроме случаев, разрешённых законом,
+условиями GitHub или отдельной действующей лицензией.
+
+При использовании по письменному разрешению сохраняйте уведомления о правах
+и указывайте авторство проекта в форме, приведённой выше, если разрешение
+не устанавливает иное.
+
+Лицензии сторонних компонентов и права, предоставленные при прежних
+публикациях, продолжают действовать на своих условиях. Сведения о них
+приведены в THIRD_PARTY_NOTICES.md.

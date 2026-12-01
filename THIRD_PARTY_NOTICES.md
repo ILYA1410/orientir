@@ -1,8 +1,9 @@
 # Сторонние компоненты
 
-- Корневая лицензия на исходный код — [0BSD](LICENSE). В Android-части сохранены ресурсы и основа платформы Flutter из исходной копии.
-- `yolov8n.onnx` — экспорт Ultralytics YOLOv8n, COCO, 640×640, ONNX opset 12. Метаданные содержат автора Ultralytics, версию экспортёра 8.4.14 и AGPL-3.0. При распространении соблюдайте условия весов отдельно от 0BSD. [Условия Ultralytics](https://www.ultralytics.com/license).
+- Корневой [LICENSE](LICENSE) описывает авторские материалы команды. Прежние публикации и унаследованные части сохраняют предоставленные для них права. [Историческое уведомление MIT](docs/licenses/previous-mit.txt).
+- `yolov8n.onnx` — экспорт Ultralytics YOLOv8n, COCO, 640×640, ONNX opset 12. Метаданные указывают Ultralytics, версию экспортёра 8.4.14 и AGPL-3.0. При распространении или развёртывании решения с этой моделью применяются её условия, включая соответствующие требования к исходному коду. Этот файл обрабатывается на рабочей станции отдельно от APK. [Условия Ultralytics](https://www.ultralytics.com/license).
 - [OpenCV](https://opencv.org/license/) начиная с 4.5.0 — Apache-2.0. [FastAPI](https://github.com/fastapi/fastapi) — MIT. [Uvicorn](https://github.com/Kludex/uvicorn) — BSD-3-Clause. [AnyIO](https://github.com/agronholm/anyio) — MIT. [NumPy](https://numpy.org/doc/stable/license.html) — BSD-3-Clause.
+- [Truststore](https://github.com/sethmlarson/truststore) — MIT. Использует системное хранилище сертификатов Windows для HTTPS-соединения станции с релэем.
 - [GigaAM](https://github.com/salute-developers/GigaAM/tree/7447938d791c4f3e643386ee22c33777004293a5) и веса GigaAM v3 — MIT согласно репозиторию разработчика. Используется `v3_e2e_rnnt`; веса и токенизатор скачиваются с CDN разработчика отдельно от исходного кода проекта. Зависимость закреплена на ревизии `7447938d791c4f3e643386ee22c33777004293a5`.
 - [PyTorch](https://github.com/pytorch/pytorch/blob/main/LICENSE) и [TorchAudio](https://github.com/pytorch/audio/blob/main/LICENSE) — BSD-style; лицензии сторонних компонентов находятся в их дистрибутивах.
 - Flutter и Dart-пакеты указаны в `pubspec.lock`. Лицензии пакетов доступны через стандартный реестр лицензий Flutter и в самих пакетах.

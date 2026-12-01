@@ -4,6 +4,7 @@ import base64
 import json
 import re
 import ssl
+import sys
 import threading
 from pathlib import Path
 from urllib.error import HTTPError
@@ -29,7 +30,12 @@ class Workstation:
             raise ValueError("The relay must use HTTPS")
         if not re.fullmatch(r"[\w-]{1,40}", config["name"]):
             raise ValueError("Invalid workstation name")
-        tls = ssl.create_default_context()
+        if sys.platform == "win32":
+            import truststore
+
+            tls = truststore.SSLContext(ssl.PROTOCOL_TLS_CLIENT)
+        else:
+            tls = ssl.create_default_context()
         self.relay_client = build_opener(ProxyHandler({}), NoRedirect(), HTTPSHandler(context=tls))
         self.local_client = build_opener(ProxyHandler({}), NoRedirect())
         self.stop = threading.Event()
