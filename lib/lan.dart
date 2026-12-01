@@ -11,8 +11,9 @@ const publicRelay = String.fromEnvironment(
 );
 
 class LanError implements Exception {
-  const LanError(this.message);
+  const LanError(this.message, {this.statusCode});
   final String message;
+  final int? statusCode;
 }
 
 Uri? serverAddress(String value) {
@@ -33,7 +34,7 @@ Uri? serverAddress(String value) {
 
 class LanClient {
   LanClient(this.address, String code)
-    : _headers = {'X-Orientir-Code': code},
+    : _headers = {if (code.isNotEmpty) 'X-Orientir-Code': code},
       _client = IOClient(HttpClient()..findProxy = (_) => 'DIRECT');
 
   final Uri address;
@@ -90,10 +91,16 @@ class LanClient {
           .then(http.Response.fromStream)
           .timeout(timeout);
       if (response.statusCode == 401) {
-        throw const LanError('Проверьте код подключения.');
+        throw const LanError(
+          'Проверьте ключ доступа к сервису.',
+          statusCode: 401,
+        );
       }
       if (response.statusCode == 429) {
-        throw const LanError('Сервер занят. Повторите через несколько секунд.');
+        throw const LanError(
+          'Сервис занят. Повторите через несколько секунд.',
+          statusCode: 429,
+        );
       }
       final value =
           jsonDecode(utf8.decode(response.bodyBytes)) as Map<String, dynamic>;
@@ -101,6 +108,7 @@ class LanClient {
         final detail = value['detail'];
         throw LanError(
           detail is String ? detail : 'Сервер не обработал запрос.',
+          statusCode: response.statusCode,
         );
       }
       return value;

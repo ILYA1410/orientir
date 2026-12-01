@@ -6,7 +6,7 @@
   <img src="docs/images/orientir-logo.png" width="250" alt="Orientir Plus logo">
 </p>
 
-[**Download the Android APK**](https://github.com/ILYA1410/orientir/releases/download/v0.5.2/Orientir-0.5.2-arm64-v8a.apk) · [All builds](https://github.com/ILYA1410/orientir/releases) · [Connection guide](ANDROID.md#установка-на-телефон)
+[**Download the Android APK**](https://github.com/ILYA1410/orientir/releases/download/v0.5.3/Orientir-0.5.3-arm64-v8a.apk) · [All builds](https://github.com/ILYA1410/orientir/releases) · [Connection guide](ANDROID.md#установка-на-телефон)
 
 ## About
 
@@ -17,11 +17,11 @@
 - **Wake phrase.** Enable voice activation in the Android app and say «Ориентир, слушай» to start recording a question. [Phone setup (Russian)](ANDROID.md#голосовая-активация-на-телефоне).
 - **Accessibility.** The camera, controls, and answer stay on one screen. The main controls are large and high-contrast. The app displays and speaks each answer, and users can expand longer descriptions.
 
-The phone sends the frame and the recording to a workstation through an HTTPS relay. One model recognizes speech and another analyzes the image. The app receives a text response and reads it aloud using the system voice. A phone key and at least one ready workstation are required.
+The app checks service availability at launch. The HTTPS relay chooses a ready workstation for each request. One model recognizes speech and another analyzes the image. The app receives a text response and reads it aloud using the system voice.
 
 ![A person using a white cane and a phone on a city sidewalk](docs/images/orientir-scene.png)
 
-Release 0.5.2 focuses on scene inspection through the camera. Pedestrian navigation belongs to a separate stage of the project. Scene descriptions provide supplementary information about the surroundings.
+Release 0.5.3 focuses on scene inspection through the camera. Pedestrian navigation belongs to a separate stage of the project. Scene descriptions provide supplementary information about the surroundings.
 
 ## Team
 
@@ -66,13 +66,13 @@ Release 0.5.2 focuses on scene inspection through the camera. Pedestrian navigat
 | 15.02.2027 |  |
 | 22.02.2027 |  |
 
-## Android 0.5.2
+## Android 0.5.3
 
 | File | Use |
 | --- | --- |
-| [ARM64 APK](https://github.com/ILYA1410/orientir/releases/download/v0.5.2/Orientir-0.5.2-arm64-v8a.apk) | Install on ARM64 Android devices |
-| [x86_64 APK](https://github.com/ILYA1410/orientir/releases/download/v0.5.2/Orientir-0.5.2-x86_64.apk) | Install on an x86_64 Android emulator |
+| [ARM64 APK](https://github.com/ILYA1410/orientir/releases/download/v0.5.3/Orientir-0.5.3-arm64-v8a.apk) | Install on ARM64 Android devices |
+| [x86_64 APK](https://github.com/ILYA1410/orientir/releases/download/v0.5.3/Orientir-0.5.3-x86_64.apk) | Install on an x86_64 Android emulator |
 
-Open the APK, grant camera access, and enter the phone key in the connection settings. The camera opens on launch and the app restores saved connections automatically.
+Open the APK and grant camera access. The app checks availability and shows whether a workstation is ready. If the relay is private, enter its access key once from the settings menu.
 
 [Install or build for Android (Russian)](ANDROID.md) · [Workstation and HTTPS relay setup (Russian)](infra/README.md)

@@ -29,7 +29,9 @@ class Orientir extends StatelessWidget {
 }
 
 class InspectScreen extends StatefulWidget {
-  const InspectScreen({super.key});
+  const InspectScreen({super.key, this.createClient = LanClient.new});
+
+  final LanClient Function(Uri, String) createClient;
 
   @override
   State<InspectScreen> createState() => _InspectScreenState();
@@ -42,7 +44,7 @@ class _InspectScreenState extends State<InspectScreen>
   String _wakeState = 'off';
   bool _wakeOptInBusy = false;
   bool _largeText = true;
-  Uri? _savedRelay;
+  Uri? _savedRelay = serverAddress(publicRelay);
   String? _savedCode;
   Timer? _reconnectTimer;
   int _cameraGeneration = 0;
@@ -71,6 +73,7 @@ class _InspectScreenState extends State<InspectScreen>
   int _objectCount = 0;
 
   bool _starting = false;
+  bool _checkingHealth = false;
   bool _stopping = false;
   bool _sending = false;
   bool _micBusy = false;
@@ -78,7 +81,8 @@ class _InspectScreenState extends State<InspectScreen>
   bool _speechReady = false;
   bool _ttsReady = false;
   bool _ttsFailed = false;
-  String _status = 'Подключите рабочую станцию, чтобы задать вопрос.';
+  String _status = 'Ожидание кадра…';
+  String _connectionStatus = 'Проверяю доступность…';
   String _result = '';
   String _sceneSummary = '';
   String _transcript = '';
@@ -103,7 +107,13 @@ class _InspectScreenState extends State<InspectScreen>
     WidgetsBinding.instance.addPostFrameCallback((_) {
       if (mounted) unawaited(_openCamera());
     });
-    unawaited(_restoreAddress().then((_) => _maybeConnect()));
+    unawaited(
+      _restoreAddress().then((_) async {
+        if (!mounted) return;
+        _scheduleReconnect();
+        await _maybeConnect();
+      }),
+    );
     unawaited(_initTts());
   }
 
@@ -122,7 +132,6 @@ class _InspectScreenState extends State<InspectScreen>
             : preferences.getString('relay_code');
         _address.text = _savedRelay?.toString() ?? '';
         _code.text = _savedCode ?? '';
-        if (_savedCode != null) _scheduleReconnect();
       }
       setState(() => _largeText = preferences.getBool('large_text') ?? true);
     } catch (_) {
@@ -144,13 +153,66 @@ class _InspectScreenState extends State<InspectScreen>
         _configuring ||
         _starting ||
         _stopping ||
-        _server != null ||
-        _savedCode == null ||
+        _savedRelay == null ||
         _savedRelay != serverAddress(_address.text) ||
-        _savedCode != _code.text.trim()) {
+        (_savedCode ?? '') != _code.text.trim()) {
       return;
     }
-    await _start();
+    if (_server == null) {
+      await _start();
+    } else {
+      await _checkAvailability();
+    }
+  }
+
+  String _availabilityError(Object error, {required bool hasCode}) {
+    if (error is LanError) {
+      if (error.statusCode == 503) return 'Нет доступных станций';
+      if (error.statusCode == 401) {
+        return hasCode ? 'Ключ доступа отклонён' : 'Нужен ключ доступа';
+      }
+    }
+    return 'Нет связи с сервисом';
+  }
+
+  Future<void> _checkAvailability() async {
+    final candidate = _server;
+    if (candidate == null ||
+        _checkingHealth ||
+        _asking ||
+        _recording ||
+        _micBusy) {
+      return;
+    }
+    _checkingHealth = true;
+    final generation = _generation;
+    try {
+      final health = await candidate.health();
+      if (!_current(generation)) return;
+      if (health['ok'] != true) {
+        throw const LanError('Нет доступных станций', statusCode: 503);
+      }
+      final speech = health['speech'] == true;
+      if (speech != _speechReady) setState(() => _speechReady = speech);
+    } catch (error) {
+      if (!_current(generation)) return;
+      ++_generation;
+      _frameTimer?.cancel();
+      candidate.close();
+      setState(() {
+        _server = null;
+        _speechReady = false;
+        _sending = false;
+        _connectionStatus = _availabilityError(
+          error,
+          hasCode: _code.text.trim().isNotEmpty,
+        );
+        _status = 'Ожидание кадра…';
+        _result = _sceneSummary = _transcript = _lastPhrase = '';
+      });
+    } finally {
+      _checkingHealth = false;
+    }
   }
 
   Future<void> _openCamera() async {
@@ -194,7 +256,7 @@ class _InspectScreenState extends State<InspectScreen>
         _camera = camera;
         if (_status == 'Сессия остановлена.' ||
             _status.startsWith('Не удалось включить камеру')) {
-          _status = 'Подключите рабочую станцию, чтобы задать вопрос.';
+          _status = 'Ожидание кадра…';
         }
       });
       pending = null;
@@ -230,7 +292,7 @@ class _InspectScreenState extends State<InspectScreen>
       _server = null;
       _sending = false;
       _speechReady = false;
-      _status = 'Введите адрес сервера и ключ доступа.';
+      _status = 'При необходимости измените адрес и ключ доступа.';
     });
   }
 
@@ -241,7 +303,7 @@ class _InspectScreenState extends State<InspectScreen>
       _starting = false;
       _address.text = _savedRelay?.toString() ?? publicRelay;
       _code.text = _savedCode ?? '';
-      _status = 'Подключите рабочую станцию, чтобы задать вопрос.';
+      _status = 'Ожидание кадра…';
     });
     unawaited(_maybeConnect());
   }
@@ -350,6 +412,16 @@ class _InspectScreenState extends State<InspectScreen>
     if (speak) unawaited(_speak(text));
   }
 
+  Future<void> _saveConnection(Uri address, String code) async {
+    try {
+      final preferences = await SharedPreferences.getInstance();
+      await preferences.setString('relay_origin', address.toString());
+      await preferences.setString('relay_code', code);
+    } catch (_) {
+      // The current connection remains usable without persistence.
+    }
+  }
+
   Future<void> _start() async {
     if (!mounted || !_visible || _starting || _stopping || _server != null) {
       return;
@@ -360,25 +432,29 @@ class _InspectScreenState extends State<InspectScreen>
       return;
     }
     final code = _code.text.trim();
-    if (!RegExp(r'^[A-Za-z0-9_-]{24,128}$').hasMatch(code)) {
-      _report('Введите ключ доступа.');
+    if (code.isNotEmpty && !RegExp(r'^[A-Za-z0-9_-]{24,128}$').hasMatch(code)) {
+      _report('Проверьте формат ключа доступа.');
       return;
     }
-    if (_configuring) FocusScope.of(context).unfocus();
+    final configuring = _configuring;
+    if (configuring) FocusScope.of(context).unfocus();
     final generation = ++_generation;
-    final candidate = LanClient(address, code);
+    final candidate = widget.createClient(address, code);
     setState(() {
       _starting = true;
-      _status = 'Проверяю соединение…';
+      if (configuring) _status = 'Проверяю соединение…';
     });
     try {
       final health = await candidate.health();
       if (!_current(generation)) return;
-      if (health['ok'] != true) throw const LanError('Сервер не готов.');
+      if (health['ok'] != true) {
+        throw const LanError('Нет доступных станций', statusCode: 503);
+      }
       setState(() {
         _server = candidate;
         _configuring = false;
         _speechReady = health['speech'] == true;
+        _connectionStatus = 'Подключено';
         _status = 'Осмотр включён. Сервер на связи.';
         _savedRelay = address;
         _savedCode = code;
@@ -400,20 +476,26 @@ class _InspectScreenState extends State<InspectScreen>
           );
         }
       });
-      try {
-        final preferences = await SharedPreferences.getInstance();
-        await preferences.setString('relay_origin', address.toString());
-        await preferences.setString('relay_code', code);
-      } catch (_) {
-        // The active connection remains usable without persistence.
-      }
+      if (configuring) await _saveConnection(address, code);
     } catch (error) {
       if (_current(generation)) {
-        _report(
-          error is LanError
-              ? error.message
-              : 'Не удалось подключиться к серверу.',
-        );
+        final status = _availabilityError(error, hasCode: code.isNotEmpty);
+        final accepted =
+            configuring && error is LanError && error.statusCode == 503;
+        setState(() {
+          _connectionStatus = status;
+          if (accepted) {
+            _configuring = false;
+            _savedRelay = address;
+            _savedCode = code;
+            _status = 'Ожидание кадра…';
+          }
+        });
+        if (accepted) {
+          await _saveConnection(address, code);
+        } else if (configuring) {
+          _report(status);
+        }
       }
     } finally {
       if (!identical(_server, candidate)) candidate.close();
@@ -671,6 +753,9 @@ class _InspectScreenState extends State<InspectScreen>
       _sending = false;
       _asking = false;
       _status = 'Сессия остановлена.';
+      _connectionStatus = manual
+          ? 'Осмотр остановлен'
+          : 'Проверяю доступность…';
       _result = '';
       _sceneSummary = '';
       _transcript = '';
@@ -748,6 +833,7 @@ class _InspectScreenState extends State<InspectScreen>
         address: _address,
         code: _code,
         status: _status,
+        connectionStatus: _connectionStatus,
         preview: preview,
         answer: _result,
         summary: _sceneSummary,

@@ -29,6 +29,7 @@ class InspectView extends StatelessWidget {
     required this.address,
     required this.code,
     required this.status,
+    this.connectionStatus = 'Нет связи с сервисом',
     required this.onConnect,
     required this.onStop,
     required this.onDescribe,
@@ -61,6 +62,7 @@ class InspectView extends StatelessWidget {
   final TextEditingController address;
   final TextEditingController code;
   final String status;
+  final String connectionStatus;
   final String answer;
   final String summary;
   final String transcript;
@@ -107,7 +109,7 @@ class InspectView extends StatelessWidget {
                     Expanded(
                       child: _Header(
                         connected: serverReady,
-                        connecting: connecting,
+                        status: connectionStatus,
                       ),
                     ),
                     if (onToggleLargeText != null)
@@ -156,7 +158,7 @@ class InspectView extends StatelessWidget {
                                   !asking &&
                                   !micBusy &&
                                   !recording,
-                              child: const Text('Настройки подключения'),
+                              child: const Text('Адрес и ключ доступа'),
                             ),
                           if (ready && !configuring)
                             const PopupMenuItem(
@@ -257,9 +259,7 @@ class InspectView extends StatelessWidget {
           answer: answer,
           summary: preview == null
               ? (cameraOpening ? 'Включаю камеру…' : 'Камера выключена.')
-              : (serverReady
-                    ? summary
-                    : 'Камера включена. Нужна связь с компьютером.'),
+              : (serverReady ? summary : 'Камера включена.'),
           busy: asking,
           announceAnswer: onRepeat == null,
         ),
@@ -269,16 +269,6 @@ class InspectView extends StatelessWidget {
             onPressed: stopping ? null : onOpenCamera,
             icon: const Icon(Icons.videocam_outlined),
             label: const Text('Включить камеру'),
-          ),
-          const SizedBox(height: 10),
-        ],
-        if (!serverReady && onConfigure != null) ...[
-          FilledButton(
-            onPressed: connecting ? null : onConfigure,
-            child: const Text(
-              'Подключить рабочую станцию',
-              textAlign: TextAlign.center,
-            ),
           ),
           const SizedBox(height: 10),
         ],
@@ -310,10 +300,8 @@ class InspectView extends StatelessWidget {
               textAlign: TextAlign.center,
             ),
           ),
-        AnimatedSize(
-          duration: OrientirMotion.duration(context, OrientirMotion.medium),
-          curve: OrientirMotion.curve,
-          alignment: Alignment.topCenter,
+        OrientirMotion.resize(
+          OrientirMotion.duration(context, OrientirMotion.medium),
           child: recording || micBusy
               ? Padding(
                   padding: const EdgeInsets.only(top: 12),
@@ -363,9 +351,9 @@ class InspectView extends StatelessWidget {
 }
 
 class _Header extends StatelessWidget {
-  const _Header({required this.connected, required this.connecting});
+  const _Header({required this.connected, required this.status});
   final bool connected;
-  final bool connecting;
+  final String status;
 
   @override
   Widget build(BuildContext context) => Wrap(
@@ -415,16 +403,15 @@ class _Header extends StatelessWidget {
               const SizedBox(width: 7),
             ],
             Flexible(
-              child: Text(
-                connected
-                    ? 'ПОМОЩНИК ВКЛЮЧЁН'
-                    : connecting
-                    ? 'Подключаюсь…'
-                    : 'Нужна связь',
-                style: const TextStyle(
-                  fontSize: 12,
-                  fontWeight: FontWeight.w700,
-                  color: OrientirColors.deep,
+              child: Semantics(
+                liveRegion: true,
+                child: Text(
+                  connected ? 'Подключено' : status,
+                  style: const TextStyle(
+                    fontSize: 12,
+                    fontWeight: FontWeight.w700,
+                    color: OrientirColors.deep,
+                  ),
                 ),
               ),
             ),
@@ -507,12 +494,12 @@ class _ConnectionPanel extends StatelessWidget {
     children: [
       const SizedBox(height: 12),
       Text(
-        'Подключите Ориентир',
+        'Настройки сервиса',
         style: Theme.of(context).textTheme.headlineLarge,
       ),
       const SizedBox(height: 16),
       const Text(
-        'Вставьте адрес HTTPS и ключ доступа. Приложение запомнит их.',
+        'Измените адрес только для другого релэя. Укажите ключ, если сервис закрытый.',
       ),
       const SizedBox(height: 16),
       TextField(
@@ -653,10 +640,8 @@ class _InspectionWorkspaceState extends State<InspectionWorkspace> {
               onPressed: () => setState(() => _cameraRequested = false),
               child: const Text('Вернуть ответ'),
             ),
-          AnimatedSize(
-            duration: duration,
-            curve: OrientirMotion.curve,
-            alignment: Alignment.topCenter,
+          OrientirMotion.resize(
+            duration,
             child: widget.busy || expanded
                 ? Padding(
                     padding: EdgeInsets.only(top: expanded ? 0 : 16),
@@ -664,10 +649,8 @@ class _InspectionWorkspaceState extends State<InspectionWorkspace> {
                   )
                 : const SizedBox.shrink(),
           ),
-          AnimatedSize(
-            duration: duration,
-            curve: OrientirMotion.curve,
-            alignment: Alignment.topCenter,
+          OrientirMotion.resize(
+            duration,
             child: expanded
                 ? Padding(
                     padding: const EdgeInsets.only(top: 16),
@@ -729,10 +712,8 @@ class _CameraCard extends StatelessWidget {
           ),
         ),
         const SizedBox(height: 12),
-        AnimatedSize(
-          duration: OrientirMotion.duration(context, OrientirMotion.medium),
-          curve: OrientirMotion.curve,
-          alignment: Alignment.topCenter,
+        OrientirMotion.resize(
+          OrientirMotion.duration(context, OrientirMotion.medium),
           child: Container(
             padding: const EdgeInsets.all(12),
             decoration: BoxDecoration(

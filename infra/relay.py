@@ -21,6 +21,7 @@ MAX_AUDIO = 8 * 16_000 * 2
 MAX_RESULT = 16_384
 CLIENT_TTL = 30
 MAX_ACTIVE_CLIENTS = 128
+GUEST_INTERVAL = {False: (0.65, 0.12), True: (2.5, 0.7)}
 
 @dataclass
 class Workstation:
@@ -43,6 +44,10 @@ class Broker:
         self.changed = threading.Condition()
         self.client_secret = secrets.token_bytes(32)
         self.clients = OrderedDict()
+        self.public_access = config.get("public_access") is True
+        self.guest_requests = OrderedDict()
+        self.guest_next = {False: float("-inf"), True: float("-inf")}
+        self.guest_slots = threading.BoundedSemaphore(min(8, max(2, 2 * len(self.stations))))
 
     def note_client(self, address):
         identifier = hmac.digest(self.client_secret, address.encode("ascii"), "sha256").hex()[:16]
@@ -59,6 +64,27 @@ class Broker:
             if not online:
                 return 503, {"detail": "Нет рабочих станций на связи. Повторите позже."}
             return 200, {"ok": True, "speech": any(s.speech for s in online), "relay": True}
+
+    def dispatch_guest(self, path, media, client):
+        limited = (429, {"detail": "Сервис занят. Повторите через несколько секунд."})
+        if not self.guest_slots.acquire(blocking=False):
+            return limited
+        try:
+            question = path != "/frame"
+            with self.changed:
+                now = time.monotonic()
+                key = (client, question)
+                if now < self.guest_requests.get(key, float("-inf")) or now < self.guest_next[question]:
+                    return limited
+                per_client, overall = GUEST_INTERVAL[question]
+                self.guest_requests[key] = now + per_client
+                self.guest_requests.move_to_end(key)
+                if len(self.guest_requests) > MAX_ACTIVE_CLIENTS * 2:
+                    self.guest_requests.popitem(last=False)
+                self.guest_next[question] = now + overall
+            return self.dispatch(path, media, client)
+        finally:
+            self.guest_slots.release()
 
     def dispatch(self, path, media, client=None):
         job = {"id": uuid.uuid4().hex, "path": path, "media": base64.b64encode(media).decode()}
@@ -192,14 +218,16 @@ class Handler(BaseHTTPRequestHandler):
                 if not isinstance(data, dict):
                     raise ValueError("invalid body")
                 return self.send_json(*broker.worker(station, action, data))
-            if not self.authenticated("X-Orientir-Code", broker.phone_token):
+            guest = broker.public_access and not self.headers.get("X-Orientir-Code")
+            if not guest and not self.authenticated("X-Orientir-Code", broker.phone_token):
                 return self.send_json(401, {"detail": "Проверьте код подключения."})
+            dispatch = broker.dispatch_guest if guest else broker.dispatch
             if self.command == "GET" and url.path == "/health" and not url.query:
                 broker.note_client(self.client_address[0])
                 return self.send_json(*broker.health())
             if self.command == "POST" and url.path == "/frame" and not url.query:
                 body = self.read_body(MAX_JPEG)
-                return self.send_json(*broker.dispatch("/frame", body, broker.note_client(self.client_address[0])))
+                return self.send_json(*dispatch("/frame", body, broker.note_client(self.client_address[0])))
             if self.command == "POST" and url.path == "/ask":
                 query = parse_qs(url.query)
                 jpeg = query.get("jpeg_bytes", [])
@@ -212,7 +240,7 @@ class Handler(BaseHTTPRequestHandler):
                     raise ValueError("invalid mode")
                 path = f"/ask?jpeg_bytes={jpeg[0]}" + ("&mode=read" if mode else "")
                 body = self.read_body(int(jpeg[0]) + MAX_AUDIO)
-                return self.send_json(*broker.dispatch(path, body, broker.note_client(self.client_address[0])))
+                return self.send_json(*dispatch(path, body, broker.note_client(self.client_address[0])))
             self.send_json(404, {"detail": "Нет такого адреса."})
         except (ValueError, UnicodeError):
             self.send_json(400, {"detail": "Некорректный запрос."})

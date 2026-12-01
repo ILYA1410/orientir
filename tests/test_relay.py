@@ -60,6 +60,18 @@ class RelayTest(unittest.TestCase):
         self.assertEqual(len(payload["clients"]), MAX_ACTIVE_CLIENTS)
         self.assertNotIn(oldest, payload["clients"])
 
+    def test_guest_limits_clients_separately_from_authenticated_dispatch(self):
+        with patch.object(self.broker, "dispatch", return_value=(200, {})) as dispatch:
+            with patch("infra.relay.time.monotonic", return_value=1):
+                self.assertEqual(self.broker.dispatch_guest("/frame", b"a", "first")[0], 200)
+                self.assertEqual(self.broker.dispatch_guest("/frame", b"a", "second")[0], 429)
+                self.assertEqual(self.broker.dispatch_guest("/ask?jpeg_bytes=1", b"a", "first")[0], 200)
+            with patch("infra.relay.time.monotonic", return_value=1.2):
+                self.assertEqual(self.broker.dispatch_guest("/frame", b"a", "first")[0], 429)
+                self.assertEqual(self.broker.dispatch_guest("/frame", b"a", "second")[0], 200)
+                self.assertEqual(self.broker.dispatch("/frame", b"a")[0], 200)
+            self.assertEqual(dispatch.call_count, 4)
+
     def test_prefers_available_vision_model(self):
         self.mark(self.primary, vision=False)
         self.mark(self.backup)

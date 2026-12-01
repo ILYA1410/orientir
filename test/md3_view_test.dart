@@ -212,7 +212,7 @@ void main() {
       );
       await tester.pumpAndSettle();
       expect(find.text('ОРИЕНТИР'), findsOneWidget);
-      expect(find.text('ПОМОЩНИК ВКЛЮЧЁН'), findsOneWidget);
+      expect(find.text('Подключено'), findsOneWidget);
       await tester.scrollUntilVisible(find.text('Остановить осмотр'), 150);
       expect(find.text('Описать, что передо мной'), findsOneWidget);
       expect(find.text('Спросить голосом'), findsOneWidget);

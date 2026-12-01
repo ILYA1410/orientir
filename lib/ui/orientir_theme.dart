@@ -21,6 +21,16 @@ abstract final class OrientirMotion {
 
   static Duration duration(BuildContext context, Duration normal) =>
       MediaQuery.disableAnimationsOf(context) ? Duration.zero : normal;
+
+  static Widget resize(Duration duration, {required Widget child}) =>
+      duration == Duration.zero
+      ? child
+      : AnimatedSize(
+          duration: duration,
+          curve: curve,
+          alignment: Alignment.topCenter,
+          child: child,
+        );
 }
 
 ThemeData orientirTheme() {
