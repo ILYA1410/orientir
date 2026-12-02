@@ -1,0 +1,42 @@
+name: Build iOS
+on:
+  workflow_dispatch:
+  push:
+    paths:
+      - ".github/workflows/ios.yml"
+      - "iOS/**"
+      - "lib/**"
+      - "pubspec.*"
+permissions:
+  contents: read
+jobs:
+  build:
+    runs-on: macos-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: Install Flutter
+        run: |
+          git clone --quiet --depth 1 --branch 3.47.4 https://github.com/flutter/flutter.git "$RUNNER_TEMP/flutter"
+          echo "$RUNNER_TEMP/flutter/bin" >> "$GITHUB_PATH"
+      - name: Make the iOS project discoverable on case-sensitive volumes
+        run: if [ ! -d ios ]; then ln -s iOS ios; fi
+      - run: flutter pub get --enforce-lockfile
+      - run: flutter test --no-pub test/widget_test.dart test/md3_view_test.dart
+      - name: Compile for iPhone
+        run: |
+          flutter build ios --release --no-codesign --no-pub
+          mkdir Payload
+          ditto build/ios/iphoneos/Runner.app Payload/Runner.app
+          ditto -c -k --keepParent Payload Orientir-iphone-unsigned.ipa
+      - uses: actions/upload-artifact@v4
+        with:
+          name: Orientir-iphone-unsigned
+          path: Orientir-iphone-unsigned.ipa
+      - name: Compile for iOS Simulator
+        run: |
+          flutter build ios --simulator --debug --no-pub
+          ditto -c -k --keepParent build/ios/iphonesimulator/Runner.app Orientir-simulator.zip
+      - uses: actions/upload-artifact@v4
+        with:
+          name: Orientir-simulator
+          path: Orientir-simulator.zip
