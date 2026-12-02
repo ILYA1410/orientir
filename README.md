@@ -37,7 +37,7 @@
 - [Документация проекта](https://docs.google.com/document/d/16N1CsvoQIpFzEvc8ee1KBn4GZ19q8PfW/edit)
 - [Презентация проекта](https://docs.google.com/presentation/d/1ee4-OYMk5CXkNv_OHZYn45NfUqU7KrOH/edit)
 - [Описание интерфейса](DESIGN.md)
-- [Приложение рабочей станции для Windows](infra/README.md#окно-рабочей-станции)
+- [Как пользоваться рабочей станцией для Windows](infra/README.md#окно-рабочей-станции)
 - [Лицензия](LICENSE)
 
 ## Ход работы
