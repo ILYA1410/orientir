@@ -18,6 +18,21 @@ class _TestRelay extends LanClient {
 }
 
 void main() {
+  test('iOS BGRA frames respect row padding and RGB channel order', () {
+    const stride = 72;
+    final bytes = Uint8List(stride * 16);
+    for (var y = 0; y < 16; y++) {
+      for (var x = 0; x < 16; x++) {
+        bytes[y * stride + x * 4 + (y < 8 ? 2 : 0)] = 255;
+      }
+    }
+    final encoded = encodeCameraJpeg(
+      FrameData(16, 16, [bytes], [stride], [4], 0, isBgra: true),
+    );
+    final decoded = image.decodeJpg(encoded)!;
+    expect(decoded.getPixel(8, 3).r, greaterThan(230));
+    expect(decoded.getPixel(8, 12).b, greaterThan(230));
+  });
   test(
     'Padded Android YUV rows rotate upright without reversing the scene',
     () {

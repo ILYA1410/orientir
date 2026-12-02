@@ -1,0 +1,38 @@
+name: Build iOS
+on:
+  workflow_dispatch:
+  push:
+    paths:
+      - ".github/workflows/ios.yml"
+      - "ios/**"
+      - "lib/**"
+      - "pubspec.*"
+permissions:
+  contents: read
+jobs:
+  build:
+    runs-on: macos-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: Install Flutter
+        run: |
+          git clone --quiet --depth 1 --branch 3.47.4 https://github.com/flutter/flutter.git "$RUNNER_TEMP/flutter"
+          echo "$RUNNER_TEMP/flutter/bin" >> "$GITHUB_PATH"
+      - run: flutter pub get --enforce-lockfile
+      - run: flutter test --no-pub
+      - name: Compile for iPhone
+        run: |
+          flutter build ios --release --no-codesign --no-pub
+          ditto -c -k --keepParent build/ios/iphoneos/Runner.app Orientir-iphone-unsigned.zip
+      - uses: actions/upload-artifact@v4
+        with:
+          name: Orientir-iphone-unsigned
+          path: Orientir-iphone-unsigned.zip
+      - name: Compile for iOS Simulator
+        run: |
+          flutter build ios --simulator --debug --no-pub
+          ditto -c -k --keepParent build/ios/iphonesimulator/Runner.app Orientir-simulator.zip
+      - uses: actions/upload-artifact@v4
+        with:
+          name: Orientir-simulator
+          path: Orientir-simulator.zip

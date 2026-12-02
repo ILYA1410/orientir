@@ -239,7 +239,9 @@ class _InspectScreenState extends State<InspectScreen>
         rear.first,
         ResolutionPreset.medium,
         enableAudio: false,
-        imageFormatGroup: ImageFormatGroup.yuv420,
+        imageFormatGroup: defaultTargetPlatform == TargetPlatform.iOS
+            ? ImageFormatGroup.bgra8888
+            : ImageFormatGroup.yuv420,
       );
       pending = camera;
       await camera.initialize();
@@ -265,7 +267,7 @@ class _InspectScreenState extends State<InspectScreen>
         _report(
           error is LanError
               ? error.message
-              : 'Не удалось включить камеру. Проверьте разрешение Android.',
+              : 'Не удалось включить камеру. Проверьте разрешение на доступ к камере.',
         );
       }
     } finally {
@@ -853,7 +855,9 @@ class _InspectScreenState extends State<InspectScreen>
         cameraOpening: _cameraOpening,
         serverReady: _server != null,
         onRead: () => _ask(Uint8List(0), readText: true),
-        onToggleWake: _wakeOptInBusy ? null : _toggleWake,
+        onToggleWake: defaultTargetPlatform == TargetPlatform.android && !_wakeOptInBusy
+            ? _toggleWake
+            : null,
         wakeState: _wakeState,
         largeText: _largeText,
         onToggleLargeText: _toggleLargeText,
