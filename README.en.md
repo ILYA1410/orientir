@@ -8,9 +8,11 @@
 
 [**Download the Android APK**](https://github.com/ILYA1410/orientir/releases/download/v0.5.3/Orientir-0.5.3-arm64-v8a.apk) · [All builds](https://github.com/ILYA1410/orientir/releases) · [Connection guide](ANDROID.md#установка-на-телефон)
 
+**Orientir is coming to iPhone!** Release 0.5.3-ios includes an iOS Simulator build and an iPhone IPA alongside the Android APKs. Installing the IPA on a device requires signing with your Apple team. [Download the builds](https://github.com/ILYA1410/orientir/releases/tag/v0.5.3-ios) · [iPhone guide (Russian)](iOS.md)
+
 ## About
 
-**Orientir Plus** helps blind and low-vision users get information about their surroundings through an Android phone camera. For example, users can find out which objects are in view indoors or ask the app to read a sign by a building entrance.
+**Orientir Plus** helps blind and low-vision users get information about their surroundings through a phone camera. For example, users can find out which objects are in view indoors or ask the app to read a sign by a building entrance.
 
 - **Scene inspection.** The app names familiar objects in the frame, such as people, buses, or furniture.
 - **Questions and text reading.** The app accepts short questions in Russian and answers using a recent frame. A vision model on the workstation can describe the full scene and read legible signs when available.
