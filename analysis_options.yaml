@@ -2,5 +2,5 @@ analyzer:
   exclude:
     - build/**
     - android/**
-    - ios/**
+    - iOS/**
 include: package:flutter_lints/flutter.yaml

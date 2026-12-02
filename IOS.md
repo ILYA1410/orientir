@@ -17,9 +17,10 @@ The Orientir-iphone-unsigned artifact is an unsigned device build. To install on
 
 On a Mac with Xcode, run these commands from the project directory:
 
+    if [ ! -d ios ]; then ln -s iOS ios; fi
     flutter pub get --enforce-lockfile
     flutter build ios --release --no-codesign
-    open ios/Runner.xcworkspace
+    open iOS/Runner.xcworkspace
 
 In Xcode, select Runner, open Signing & Capabilities, select your Team, and choose a bundle identifier available to your team. Select your connected iPhone and press Run. For a distribution archive, configure distribution signing and run flutter build ipa.
 
