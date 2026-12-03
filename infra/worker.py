@@ -74,17 +74,21 @@ class Workstation:
         previous = None
         while not self.stop.is_set():
             ready = speech = vision = False
+            max_audio_bytes = None
             clients = problem = model = None
             try:
                 status, health = self.backend("/health")
                 ready = status == 200 and health.get("ok") is True
                 speech = ready and health.get("speech") is True
+                max_audio_bytes = health.get("max_audio_bytes")
                 vision = ready and health.get("vision_ready") is True
                 model = health.get("vision_model") if vision else None
             except (OSError, ValueError):
                 pass
             try:
                 payload = {"ready": ready, "speech": speech, "vision": vision}
+                if type(max_audio_bytes) is int:
+                    payload["max_audio_bytes"] = max_audio_bytes
                 if self.monitor:
                     payload["monitor"] = True
                 reply = self.remote("heartbeat", payload)

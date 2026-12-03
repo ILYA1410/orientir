@@ -16,7 +16,7 @@ import cv2
 import numpy as np
 import uvicorn
 
-from server import MAX_JPEG, ROOT, VisionModel, create_app
+from server import MAX_AUDIO, MAX_JPEG, ROOT, VisionModel, create_app
 from speech import DEFAULT_MODEL, SpeechUnavailable
 
 
@@ -104,6 +104,14 @@ class ServerTest(unittest.TestCase):
         self.assertEqual(status, 422)
         status, _ = self.request(f"/ask?jpeg_bytes={len(self.blank)}", self.blank + b"\0")
         self.assertEqual(status, 422)
+
+    def test_ask_accepts_advertised_audio_limit_and_rejects_more(self):
+        path = f"/ask?jpeg_bytes={len(self.blank)}"
+        pcm = b"\0\1" * (MAX_AUDIO // 2)
+        with patch.object(self.app.state, "asr", FixedRecognizer()):
+            self.assertEqual(self.request("/health")[1]["max_audio_bytes"], len(pcm))
+            self.assertEqual(self.request(path, self.blank + pcm)[0], 200)
+            self.assertEqual(self.request(path, self.blank + pcm + b"\0\1")[0], 413)
 
     def test_real_objects_in_example_image(self):
         path = ROOT / ".toolchain" / "bus.jpg"

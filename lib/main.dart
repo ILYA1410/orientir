@@ -11,6 +11,7 @@ import 'package:shared_preferences/shared_preferences.dart';
 
 import 'camera_frame.dart';
 import 'lan.dart';
+import 'question_audio.dart';
 import 'ui/inspect_view.dart';
 import 'ui/orientir_theme.dart';
 
@@ -41,8 +42,20 @@ class _InspectScreenState extends State<InspectScreen>
     with WidgetsBindingObserver {
   final _address = TextEditingController(text: publicRelay);
   static const _wakeChannel = MethodChannel('orientir/wake');
+  static const _liveExperiment = bool.fromEnvironment(
+    'ORIENTIR_EXPERIMENTAL_LIVE',
+  );
+  bool _liveActive = false;
+  bool _liveCapturing = false;
+  Future<void>? _closingPreview;
   String _wakeState = 'off';
   bool _wakeOptInBusy = false;
+  bool _speaking = false;
+  int _speechEpoch = 0;
+  Future<void>? _speechStopping;
+  bool _warmingLiveCamera = false;
+  bool? _connectionReady;
+  int _audioLimit = legacyAudioLimit;
   bool _largeText = true;
   Uri? _savedRelay = serverAddress(publicRelay);
   String? _savedCode;
@@ -65,6 +78,13 @@ class _InspectScreenState extends State<InspectScreen>
   StreamSubscription<Uint8List>? _micStream;
   Completer<void>? _micDone;
   BytesBuilder? _audio;
+  QuestionAudio? _question;
+  final _pendingPcm = BytesBuilder(copy: false);
+  bool _classifying = false;
+  bool _firstPcm = false;
+  bool _voiceTriggered = false;
+  bool _voiceCancelled = false;
+  int _cueBytes = 0;
   int _generation = 0;
   int _capturedAt = 0;
   int _lastSentAt = -1;
@@ -90,7 +110,9 @@ class _InspectScreenState extends State<InspectScreen>
 
   bool _current(int generation) => mounted && _generation == generation;
   bool get _recording => _audio != null;
+  bool get _android => defaultTargetPlatform == TargetPlatform.android;
   int get _now => _clock.elapsedMilliseconds;
+  bool get _sessionVisible => _visible || _liveActive;
 
   @override
   void initState() {
@@ -100,7 +122,7 @@ class _InspectScreenState extends State<InspectScreen>
       _wakeChannel.setMethodCallHandler(_onWakeEvent);
       unawaited(
         _wakeCommand('ready').then((state) {
-          if (mounted && state is String) setState(() => _wakeState = state);
+          if (mounted && state is String) _setWakeState(state);
         }),
       );
     }
@@ -148,10 +170,14 @@ class _InspectScreenState extends State<InspectScreen>
 
   Future<void> _maybeConnect() async {
     if (!mounted ||
-        !_visible ||
+        !_sessionVisible ||
         !_cameraWanted ||
         _configuring ||
         _starting ||
+        _speaking ||
+        _asking ||
+        _recording ||
+        _micBusy ||
         _stopping ||
         _savedRelay == null ||
         _savedRelay != serverAddress(_address.text) ||
@@ -193,12 +219,20 @@ class _InspectScreenState extends State<InspectScreen>
         throw const LanError('Нет доступных станций', statusCode: 503);
       }
       final speech = health['speech'] == true;
+      _audioLimit = advertisedAudioLimit(health);
       if (speech != _speechReady) setState(() => _speechReady = speech);
     } catch (error) {
-      if (!_current(generation)) return;
+      if (!_current(generation) ||
+          _asking ||
+          _recording ||
+          _micBusy ||
+          _speaking) {
+        return;
+      }
       ++_generation;
       _frameTimer?.cancel();
       candidate.close();
+      _connectionFeedback(false);
       setState(() {
         _server = null;
         _speechReady = false;
@@ -219,6 +253,8 @@ class _InspectScreenState extends State<InspectScreen>
     if (!mounted ||
         !_visible ||
         !_cameraWanted ||
+        _closingPreview != null ||
+        _liveCapturing ||
         _cameraOpening ||
         _camera != null ||
         _stopping) {
@@ -265,9 +301,7 @@ class _InspectScreenState extends State<InspectScreen>
     } catch (error) {
       if (active()) {
         _report(
-          error is LanError
-              ? error.message
-              : 'Не удалось включить камеру. Проверьте разрешение на доступ к камере.',
+          error is LanError ? error.message : 'Не удалось включить камеру. Проверьте разрешение на доступ к камере.',
         );
       }
     } finally {
@@ -316,12 +350,16 @@ class _InspectScreenState extends State<InspectScreen>
     unawaited(_maybeConnect());
   }
 
-  Future<Object?> _wakeCommand(String name, [bool? value]) async {
+  Future<Object?> _wakeCommand(String name, [Object? value]) async {
+    if (!_android) return null;
     try {
       return await _wakeChannel.invokeMethod<Object?>(name, value);
     } on PlatformException catch (error) {
-      if (name == 'enable') {
-        _report(error.message ?? 'Не удалось включить голосовую активацию.');
+      if (name == 'enable' || name == 'enableLive') {
+        _report(
+          error.message ?? 'Не удалось включить голосовую активацию.',
+          speak: true,
+        );
       }
     } on MissingPluginException {
       // Android provides this optional feature.
@@ -331,25 +369,80 @@ class _InspectScreenState extends State<InspectScreen>
 
   Future<void> _onWakeEvent(MethodCall event) async {
     if (!mounted) return;
-    if (event.method == 'state' && event.arguments is String) {
-      setState(() => _wakeState = event.arguments as String);
+    if (event.method == 'liveState' &&
+        _liveExperiment &&
+        event.arguments is bool) {
+      final live = event.arguments as bool;
+      if (_liveActive == live) return;
+      setState(() => _liveActive = live);
+      if (!live && !_visible) await _stop();
+    } else if (event.method == 'state' && event.arguments is String) {
+      _setWakeState(event.arguments as String);
+    } else if (event.method == 'error' && event.arguments is String) {
+      _report(event.arguments as String, speak: true);
     } else if (event.method == 'wake') {
-      unawaited(HapticFeedback.mediumImpact());
-      if (_camera != null && _speechReady) {
-        await _startRecording();
-      } else {
-        _report('Ключевая фраза распознана.', speak: true);
-        _enableCamera();
-        await _maybeConnect();
-        if (mounted && _camera != null && _speechReady) await _startRecording();
+      await _startRecording(voice: true);
+    } else if (event.method == 'interruptSpeech') {
+      await _interruptSpeech();
+    }
+  }
+
+  void _setWakeState(String state) {
+    final previous = _wakeState;
+    if (previous == state) return;
+    setState(() => _wakeState = state);
+    unawaited(_syncWake());
+    if (state == 'listening') unawaited(_wakeCommand('feedback', 'ready'));
+    if (state == 'off' && _voiceTriggered) {
+      _voiceCancelled = true;
+      if (_recording && !_micBusy) {
+        unawaited(
+          _finishRecording(
+            send: false,
+            message: 'Голосовая активация остановлена.',
+          ),
+        );
       }
     }
+  }
+
+  Future<void> _syncWake() async {
+    await _wakeCommand('pause', _speaking || _recording || _micBusy || _asking);
+  }
+
+  void _connectionFeedback(bool ready) {
+    if (_connectionReady == ready) return;
+    _connectionReady = ready;
+    unawaited(_wakeCommand('feedback', ready ? 'loaded' : 'failconnect'));
   }
 
   Future<void> _toggleWake() async {
     if (_wakeOptInBusy || _recording || _micBusy) return;
     setState(() => _wakeOptInBusy = true);
     await _wakeCommand(_wakeState == 'off' ? 'enable' : 'disable');
+    if (mounted) setState(() => _wakeOptInBusy = false);
+  }
+
+  Future<void> _toggleLive() async {
+    if (!_liveExperiment ||
+        !_android ||
+        !_visible ||
+        _configuring ||
+        _wakeOptInBusy ||
+        _recording ||
+        _asking ||
+        _micBusy) {
+      return;
+    }
+    if (!_liveActive) {
+      final unavailable = _questionUnavailable(requireSpeech: true);
+      if (unavailable != null) {
+        _report(unavailable, speak: true, repeat: true);
+        return;
+      }
+    }
+    setState(() => _wakeOptInBusy = true);
+    await _wakeCommand(_liveActive ? 'disable' : 'enableLive');
     if (mounted) setState(() => _wakeOptInBusy = false);
   }
 
@@ -378,8 +471,12 @@ class _InspectScreenState extends State<InspectScreen>
           }
         }
       }
+      if (_android && ready) {
+        await _tts.setVolume(0.35);
+        await _tts.awaitSpeakCompletion(true);
+      }
     } catch (_) {
-      // Text and screen-reader status remain available.
+      ready = false;
     }
     if (!mounted) return;
     _tts.setErrorHandler((_) => _markTtsUnavailable());
@@ -398,19 +495,55 @@ class _InspectScreenState extends State<InspectScreen>
   }
 
   Future<void> _speak(String text) async {
-    if (!_ttsReady || _recording || _micBusy) return;
+    if (!_ttsReady || _recording || _micBusy || _speaking) return;
     _lastPhrase = text;
+    final epoch = ++_speechEpoch;
+    setState(() => _speaking = true);
+    final generation = _generation;
     try {
+      await _syncWake();
+      if (!_current(generation) || epoch != _speechEpoch) return;
+      unawaited(_wakeCommand('speaking', true));
+      await _wakeCommand('feedbackIdle');
+      if (!_current(generation) || epoch != _speechEpoch) return;
       if (await _tts.speak(text) == 1) return;
     } catch (_) {
       // The status remains visible if the system engine fails.
+    } finally {
+      if (epoch == _speechEpoch) _speechFinished();
     }
-    _markTtsUnavailable();
+    if (_current(generation) && epoch == _speechEpoch) _markTtsUnavailable();
   }
 
-  void _report(String text, {bool speak = false}) {
-    if (!mounted || text == _status) return;
-    setState(() => _status = text);
+  void _speechFinished() {
+    _speaking = false;
+    if (mounted) setState(() {});
+    unawaited(_wakeCommand('speaking', false));
+    unawaited(_syncWake());
+  }
+
+  Future<void> _interruptSpeech() async {
+    if (!_speaking) return;
+    final pending = _speechStopping;
+    if (pending != null) return pending;
+    ++_speechEpoch;
+    final stop = Future.wait<void>([
+      _tts.stop().then<void>((_) {}),
+      _wakeCommand('feedbackInterrupt').then<void>((_) {}),
+    ]).then<void>((_) {}, onError: (Object _) {});
+    _speechStopping = stop;
+    try {
+      await stop;
+    } finally {
+      _speechStopping = null;
+      _speechFinished();
+    }
+  }
+
+  void _report(String text, {bool speak = false, bool repeat = false}) {
+    if (!mounted) return;
+    if (text == _status && !repeat) return;
+    if (text != _status) setState(() => _status = text);
     if (speak) unawaited(_speak(text));
   }
 
@@ -425,7 +558,11 @@ class _InspectScreenState extends State<InspectScreen>
   }
 
   Future<void> _start() async {
-    if (!mounted || !_visible || _starting || _stopping || _server != null) {
+    if (!mounted ||
+        !_sessionVisible ||
+        _starting ||
+        _stopping ||
+        _server != null) {
       return;
     }
     final address = serverAddress(_address.text);
@@ -452,6 +589,8 @@ class _InspectScreenState extends State<InspectScreen>
       if (health['ok'] != true) {
         throw const LanError('Нет доступных станций', statusCode: 503);
       }
+      _audioLimit = advertisedAudioLimit(health);
+      _connectionFeedback(true);
       setState(() {
         _server = candidate;
         _configuring = false;
@@ -482,6 +621,7 @@ class _InspectScreenState extends State<InspectScreen>
     } catch (error) {
       if (_current(generation)) {
         final status = _availabilityError(error, hasCode: code.isNotEmpty);
+        _connectionFeedback(false);
         final accepted =
             configuring && error is LanError && error.statusCode == 503;
         setState(() {
@@ -534,14 +674,18 @@ class _InspectScreenState extends State<InspectScreen>
       );
       if (!_current(generation) || _now - captureTime > 2000) return;
       final response = await server.detect(jpeg);
-      if (!_current(generation)) return;
+      if (!_current(generation) || _recording || _micBusy || _asking) return;
       if (_now - captureTime > 2500) {
         _lastObject = '';
         _objectCount = 0;
         _report('Ответ детектора устарел.', speak: true);
         return;
       }
-      _report('Осмотр включён. Сервер на связи.');
+      if (_status == 'Ожидание кадра…' ||
+          _status == 'Камера не присылает свежие кадры.' ||
+          _status == 'Ответ детектора устарел.') {
+        _report('Осмотр включён. Сервер на связи.');
+      }
       final objects = response['detections'] as List<dynamic>;
       final first = objects.isEmpty
           ? null
@@ -582,10 +726,15 @@ class _InspectScreenState extends State<InspectScreen>
   Future<void> _ask(Uint8List pcm, {bool readText = false}) async {
     final server = _server;
     final camera = _camera;
-    if (server == null || camera == null || _asking) return;
+    final locked = _liveActive && !_visible;
+    if (_asking || _recording || _micBusy) return;
+    if (server == null || (camera == null && !locked)) {
+      _report(_questionUnavailable() ?? 'Камера недоступна.', speak: true);
+      return;
+    }
     final frame = _latest;
     final captureTime = _capturedAt;
-    if (frame == null || _now - captureTime > 2000) {
+    if (!locked && (frame == null || _now - captureTime > 2000)) {
       const text = 'Сейчас нет свежего кадра. Подождите.';
       setState(() {
         _result = text;
@@ -600,22 +749,38 @@ class _InspectScreenState extends State<InspectScreen>
       _transcript = '';
     });
     try {
-      final jpeg = await compute(
-        encodeCameraJpeg,
-        FrameData.fromCamera(
-          frame,
-          camera.description.sensorOrientation,
-          maxEdge: readText ? 960 : 480,
-        ),
-      );
+      if (_speaking) await _interruptSpeech();
+      await _syncWake();
       if (!_current(generation)) return;
+      final cameraStarted = _now;
+      final jpeg = locked
+          ? await _livePhoto(generation)
+          : await compute(
+              encodeCameraJpeg,
+              FrameData.fromCamera(
+                frame!,
+                camera!.description.sensorOrientation,
+                maxEdge: readText ? 960 : 480,
+              ),
+            );
+      if (!_current(generation)) return;
+      final requestStarted = _now;
       final response = await server.ask(jpeg, pcm, readText: readText);
       if (!_current(generation)) return;
+      if (locked) {
+        debugPrint(
+          'Orientir Live: camera ${requestStarted - cameraStarted} ms, '
+          '/ask ${_now - requestStarted} ms',
+        );
+      }
       final text = response['text'] as String;
+      final transcript = response['transcript'] as String;
       setState(() {
         _result = text;
-        _transcript = response['transcript'] as String;
+        _transcript = transcript;
+        _status = 'Осмотр включён. Сервер на связи.';
       });
+      unawaited(_wakeCommand('feedback', 'success'));
       _lastSpokenAt = _now;
       unawaited(
         _speak(
@@ -629,115 +794,365 @@ class _InspectScreenState extends State<InspectScreen>
       final text = error is LanError
           ? error.message
           : 'Не удалось получить описание.';
-      setState(() => _result = text);
+      setState(() {
+        _result = text;
+        _status = text;
+      });
       unawaited(_speak(text));
     } finally {
       if (_current(generation)) setState(() => _asking = false);
+      unawaited(_syncWake());
     }
   }
 
-  Future<void> _startRecording() async {
-    if (_micBusy || _recording || _asking || _server == null) return;
+  Future<Uint8List> _livePhoto(int generation) async {
+    _liveCapturing = true;
+    try {
+      await _closingPreview;
+      if (!_current(generation) || !_liveActive) {
+        throw const LanError('Live остановлен.');
+      }
+      final photo = await _wakeChannel.invokeMethod<Uint8List>('livePhoto');
+      if (photo == null) throw StateError('No JPEG');
+      return await compute(orientLiveJpeg, photo);
+    } catch (_) {
+      const fallback =
+          'Камера под блокировкой недоступна. Откройте Ориентир из уведомления.';
+      if (_current(generation) && _liveActive && !_visible) {
+        unawaited(_wakeCommand('liveFallback', fallback));
+      }
+      throw const LanError(fallback);
+    } finally {
+      _liveCapturing = false;
+      if (mounted && _visible) unawaited(_openCamera());
+    }
+  }
+
+  Future<void> _closePreviewForLive() async {
+    ++_cameraGeneration;
+    final camera = _camera;
+    setState(() {
+      _camera = null;
+      _latest = null;
+    });
+    final closing = camera?.dispose();
+    _closingPreview = closing;
+    try {
+      await closing;
+    } catch (_) {
+      // The one-shot capture reports camera availability separately.
+    } finally {
+      if (identical(_closingPreview, closing)) _closingPreview = null;
+      if (mounted && _visible) unawaited(_openCamera());
+    }
+  }
+
+  String? _questionUnavailable({bool requireSpeech = false}) {
+    if (_server == null) {
+      return _starting
+          ? 'Проверяю связь со станцией. Попробуйте ещё раз.'
+          : _connectionStatus;
+    }
+    if (_camera == null && !(_liveActive && !_visible)) {
+      return _cameraOpening
+          ? 'Камера ещё включается. Попробуйте ещё раз.'
+          : 'Камера недоступна. Проверьте разрешение на доступ к камере.';
+    }
+    if (requireSpeech && !_speechReady) {
+      return 'На станции недоступно распознавание речи.';
+    }
+    return null;
+  }
+
+  Future<void> _startRecording({bool voice = false}) async {
+    if (_micBusy ||
+        _recording ||
+        _asking ||
+        (voice && _speaking) ||
+        _stopping ||
+        !_sessionVisible) {
+      return;
+    }
+    if (voice && _wakeState == 'off') return;
+    final unavailable = _questionUnavailable(requireSpeech: true);
+    if (unavailable != null) {
+      _report(unavailable, speak: true, repeat: voice);
+      return;
+    }
     final generation = _generation;
+    String? failure;
+    _voiceTriggered = voice;
+    _voiceCancelled = false;
+    bool active() => _current(generation) && !_voiceCancelled;
     setState(() => _micBusy = true);
     try {
+      if (_speaking) await _interruptSpeech();
+      await _syncWake();
+      await _wakeCommand('feedbackIdle');
+      if (!active()) return;
       if (!await _recorder.hasPermission()) {
-        if (_current(generation)) _report('Разрешите доступ к микрофону.');
+        failure =
+            'Разрешите Ориентиру доступ к микрофону в настройках Android.';
         return;
       }
-      if (!_current(generation)) return;
-      if (_ttsReady) await _tts.stop();
-      await _wakeCommand('pause', true);
-      if (!_current(generation)) return;
+      if (!active()) return;
+      if (_android) await _wakeChannel.invokeMethod<void>('vadStart');
+      if (!active()) return;
       final stream = await _recorder.startStream(
         const RecordConfig(
           encoder: AudioEncoder.pcm16bits,
           sampleRate: 16000,
           numChannels: 1,
+          noiseSuppress: true,
         ),
       );
-      if (!_current(generation)) {
+      if (!active()) {
         await _recorder.cancel();
         return;
       }
       final buffer = BytesBuilder();
       final done = Completer<void>();
-      setState(() => _audio = buffer);
+      _question = _android ? QuestionAudio(_audioLimit) : null;
+      _pendingPcm.clear();
+      _firstPcm = false;
+      _cueBytes = voice ? pcmBytesPerSecond * 120 ~/ 1000 : 0;
+      setState(() {
+        _audio = buffer;
+        _status = 'Запускаю микрофон…';
+      });
       _micDone = done;
+      void interrupted() {
+        if (!done.isCompleted) done.complete();
+        if (_current(generation) && !_micBusy) {
+          unawaited(
+            _finishRecording(
+              send: false,
+              message: 'Запись микрофона прервана.',
+            ),
+          );
+        }
+      }
+
       _micStream = stream.listen(
         (chunk) {
           if (!_current(generation) ||
               _audio != buffer ||
-              chunk.isEmpty ||
-              buffer.length + chunk.length > 256000) {
+              _micBusy ||
+              chunk.isEmpty) {
             return;
           }
-          final firstChunk = buffer.length == 0;
-          buffer.add(chunk);
-          if (firstChunk && !_micBusy) {
-            setState(() {});
-            unawaited(HapticFeedback.selectionClick());
+          if (!_firstPcm) {
+            _firstPcm = true;
+            _report('Микрофон записывает вопрос.');
+            if (voice) unawaited(_wakeCommand('feedback', 'recording'));
           }
-        },
-        onError: (Object _) {
-          if (!done.isCompleted) done.complete();
-          if (_current(generation) && !_micBusy) {
-            unawaited(_finishRecording(send: false));
-            _report('Запись микрофона прервана.');
+          final question = _question;
+          if (question == null) {
+            if (buffer.length + chunk.length <= legacyAudioLimit) {
+              buffer.add(chunk);
+            }
+            return;
           }
+          _watchMic();
+          _receivePcm(chunk, question);
         },
-        onDone: () {
-          if (!done.isCompleted) done.complete();
-        },
+        onError: (Object _) => interrupted(),
+        onDone: interrupted,
       );
-      _micTimer = Timer(const Duration(seconds: 7), _finishRecording);
-    } catch (_) {
-      if (_current(generation)) _report('Не удалось включить микрофон.');
+      if (_android) {
+        _watchMic();
+      } else {
+        _micTimer = Timer(const Duration(seconds: 7), _finishRecording);
+      }
+    } catch (error) {
+      failure = error is PlatformException
+          ? error.message ?? 'Не удалось включить микрофон.'
+          : 'Не удалось включить микрофон.';
     } finally {
-      if (!_recording) unawaited(_wakeCommand('pause', false));
-      if (mounted) setState(() => _micBusy = false);
+      if (!_recording) {
+        _voiceTriggered = false;
+        await _wakeCommand('vadStop');
+      }
+      _micBusy = false;
+      if (mounted) setState(() {});
+      if (_current(generation) && failure != null) {
+        if (_liveActive && !_visible) {
+          unawaited(_wakeCommand('liveFallback', failure));
+        }
+        _report(failure, speak: true, repeat: voice);
+      }
+      unawaited(_syncWake());
     }
   }
 
-  Future<void> _finishRecording({bool send = true}) async {
+  void _watchMic() {
+    _micTimer?.cancel();
+    _micTimer = Timer(const Duration(seconds: 4), () {
+      const error = 'Микрофон недоступен. Откройте Ориентир из уведомления.';
+      if (_liveActive && !_visible) {
+        unawaited(_wakeCommand('liveFallback', error));
+      }
+      unawaited(
+        _finishRecording(
+          send: false,
+          message: 'Микрофон перестал передавать звук.',
+        ),
+      );
+    });
+  }
+
+  void _receivePcm(Uint8List chunk, QuestionAudio question) {
+    final skip = _cueBytes < chunk.length ? _cueBytes : chunk.length;
+    _cueBytes -= skip;
+    if (skip == chunk.length) return;
+    if (_pendingPcm.length + chunk.length - skip > 2 * pcmBytesPerSecond) {
+      unawaited(
+        _finishRecording(
+          send: false,
+          message: 'Не успеваю обработать звук микрофона.',
+        ),
+      );
+      return;
+    }
+    _pendingPcm.add(Uint8List.sublistView(chunk, skip));
+    if (!_classifying) unawaited(_classifyPcm(question));
+  }
+
+  Future<void> _classifyPcm(QuestionAudio question) async {
+    _classifying = true;
+    try {
+      const size = QuestionAudio.frameBytes;
+      while (identical(_question, question) &&
+          !_micBusy &&
+          _pendingPcm.length >= size) {
+        final bytes = _pendingPcm.takeBytes();
+        final length = bytes.length - bytes.length % size;
+        _pendingPcm.add(Uint8List.sublistView(bytes, length));
+        final decisions = await _wakeChannel.invokeMethod<Uint8List>(
+          'vadFrames',
+          Uint8List.sublistView(bytes, 0, length),
+        );
+        if (!identical(_question, question) || _micBusy) return;
+        if (decisions == null || decisions.length != length ~/ size) {
+          throw StateError('Invalid VAD response');
+        }
+        for (var index = 0; index < decisions.length; index++) {
+          question.add(
+            Uint8List.sublistView(bytes, index * size, (index + 1) * size),
+            speech: decisions[index] != 0,
+          );
+          final end = question.end;
+          if (end == null) continue;
+          unawaited(
+            _finishRecording(
+              send: end == QuestionEnd.speech,
+              message: switch (end) {
+                QuestionEnd.empty =>
+                  'Речь не обнаружена. Можно задать вопрос снова.',
+                QuestionEnd.limit =>
+                  'Вопрос слишком длинный. Задайте его короче.',
+                QuestionEnd.speech => null,
+              },
+            ),
+          );
+          return;
+        }
+        _prepareLiveCamera(question.canPrepareCamera);
+      }
+    } catch (_) {
+      if (identical(_question, question) && !_micBusy) {
+        unawaited(
+          _finishRecording(send: false, message: 'Не удалось определить речь.'),
+        );
+      }
+    } finally {
+      _classifying = false;
+    }
+  }
+
+  void _prepareLiveCamera(bool requested) {
+    final prepare = requested && _liveActive && !_visible;
+    if (_warmingLiveCamera == prepare) return;
+    _warmingLiveCamera = prepare;
+    unawaited(
+      _wakeCommand(prepare ? 'livePreparePhoto' : 'liveCancelPreparation'),
+    );
+  }
+
+  Future<void> _finishRecording({bool send = true, String? message}) async {
     final audio = _audio;
     if (audio == null || _micBusy) return;
     final generation = _generation;
+    final question = _question;
     _micTimer?.cancel();
     setState(() => _micBusy = true);
-    var recorded = false;
+    Uint8List? pcm;
     try {
       if (send) {
         await _recorder.stop();
-        await _micDone?.future.timeout(
-          const Duration(milliseconds: 400),
-          onTimeout: () {},
-        );
-        recorded = true;
+        if (question == null) {
+          await _micDone?.future.timeout(
+            const Duration(milliseconds: 400),
+            onTimeout: () {},
+          );
+        }
+        pcm = question?.finish() ?? audio.takeBytes();
       } else {
+        question?.cancel();
         await _recorder.cancel();
       }
     } catch (_) {
-      if (_current(generation)) _report('Не удалось завершить запись.');
+      message ??= 'Не удалось завершить запись.';
     } finally {
       await _micStream?.cancel();
+      await _wakeCommand('vadStop');
+      _pendingPcm.clear();
       _micStream = null;
       _micDone = null;
+      _question = null;
       _audio = null;
       _micBusy = false;
-      unawaited(_wakeCommand('pause', false));
+      _voiceTriggered = false;
       if (mounted) setState(() {});
     }
-    if (!_current(generation) || !recorded) return;
-    if (audio.length < 4800) {
-      _report('Запись слишком короткая. Попробуйте ещё раз.', speak: true);
-      return;
+    if (!_current(generation) ||
+        _voiceCancelled ||
+        message != null ||
+        pcm == null ||
+        pcm.length < 4800) {
+      _prepareLiveCamera(false);
+    } else {
+      _warmingLiveCamera = false;
     }
-    await _ask(audio.takeBytes());
+    if (_current(generation)) {
+      if (_voiceCancelled) {
+        message ??= 'Голосовая активация остановлена.';
+        pcm = null;
+      }
+      if (message != null) {
+        _report(message, speak: true, repeat: true);
+      } else if (pcm != null) {
+        if (pcm.length < 4800) {
+          _report(
+            'Речь не обнаружена. Можно задать вопрос снова.',
+            speak: true,
+            repeat: true,
+          );
+        } else {
+          _report('Отправляю вопрос…');
+          await _ask(pcm);
+        }
+      }
+    }
+    unawaited(_syncWake());
   }
 
   Future<void> _stop({bool manual = false}) async {
-    if (manual) _cameraWanted = false;
+    _prepareLiveCamera(false);
+    if (manual) {
+      _cameraWanted = false;
+      unawaited(_wakeCommand('disable'));
+    }
     ++_cameraGeneration;
     if (_stopping) return;
     ++_generation;
@@ -768,7 +1183,7 @@ class _InspectScreenState extends State<InspectScreen>
       await Future.wait([
         if (_recording && !_micBusy) _finishRecording(send: false),
         if (camera != null) camera.dispose(),
-        if (_ttsReady) _tts.stop(),
+        if (_speaking) _interruptSpeech(),
       ]);
     } catch (_) {
       // Disconnect is already in effect.
@@ -786,9 +1201,14 @@ class _InspectScreenState extends State<InspectScreen>
     if (state == AppLifecycleState.paused ||
         state == AppLifecycleState.detached) {
       _visible = false;
-      unawaited(_stop());
+      if (_liveActive && state == AppLifecycleState.paused) {
+        unawaited(_closePreviewForLive());
+      } else {
+        unawaited(_stop());
+      }
     } else if (state == AppLifecycleState.resumed) {
       _visible = true;
+      _prepareLiveCamera(false);
       if (_cameraWanted) _enableCamera();
     }
   }
@@ -797,7 +1217,7 @@ class _InspectScreenState extends State<InspectScreen>
   void dispose() {
     WidgetsBinding.instance.removeObserver(this);
     _wakeChannel.setMethodCallHandler(null);
-    unawaited(_wakeCommand('pause', false));
+    unawaited(_wakeCommand('disable'));
     ++_generation;
     ++_cameraGeneration;
     _reconnectTimer?.cancel();
@@ -855,10 +1275,13 @@ class _InspectScreenState extends State<InspectScreen>
         cameraOpening: _cameraOpening,
         serverReady: _server != null,
         onRead: () => _ask(Uint8List(0), readText: true),
-        onToggleWake: defaultTargetPlatform == TargetPlatform.android && !_wakeOptInBusy
+        onToggleWake:
+            defaultTargetPlatform == TargetPlatform.android && !_wakeOptInBusy
             ? _toggleWake
             : null,
         wakeState: _wakeState,
+        liveActive: _liveActive,
+        onToggleLive: _liveExperiment && _android ? _toggleLive : null,
         largeText: _largeText,
         onToggleLargeText: _toggleLargeText,
         onStop: () => _stop(manual: true),
@@ -867,6 +1290,7 @@ class _InspectScreenState extends State<InspectScreen>
         onRepeat: _ttsReady && _lastPhrase.isNotEmpty
             ? () => _speak(_lastPhrase)
             : null,
+        onInterrupt: _speaking ? _interruptSpeech : null,
       ),
     );
   }

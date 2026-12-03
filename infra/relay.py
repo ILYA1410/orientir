@@ -17,7 +17,8 @@ from urllib.parse import parse_qs, urlsplit
 
 HEARTBEAT_TTL = 8
 MAX_JPEG = 512 * 1024
-MAX_AUDIO = 8 * 16_000 * 2
+LEGACY_MAX_AUDIO = 8 * 16_000 * 2
+MAX_AUDIO = 25 * 16_000 * 2
 MAX_RESULT = 16_384
 CLIENT_TTL = 30
 MAX_ACTIVE_CLIENTS = 128
@@ -30,6 +31,7 @@ class Workstation:
     ready: bool = False
     speech: bool = False
     vision: bool = False
+    max_audio_bytes: int = LEGACY_MAX_AUDIO
     pending: dict | None = None
     assigned: bool = False
     result: tuple | None = None
@@ -63,7 +65,9 @@ class Broker:
             online = [station for station in self.stations.values() if station.online()]
             if not online:
                 return 503, {"detail": "Нет рабочих станций на связи. Повторите позже."}
-            return 200, {"ok": True, "speech": any(s.speech for s in online), "relay": True}
+            speech_limits = [s.max_audio_bytes for s in online if s.speech]
+            return 200, {"ok": True, "speech": bool(speech_limits), "relay": True,
+                         "max_audio_bytes": max(speech_limits, default=LEGACY_MAX_AUDIO)}
 
     def dispatch_guest(self, path, media, client):
         limited = (429, {"detail": "Сервис занят. Повторите через несколько секунд."})
@@ -87,6 +91,8 @@ class Broker:
             self.guest_slots.release()
 
     def dispatch(self, path, media, client=None):
+        audio_bytes = (len(media) - int(path.split("=", 1)[1].split("&", 1)[0])
+                       if path.startswith("/ask?") else 0)
         job = {"id": uuid.uuid4().hex, "path": path, "media": base64.b64encode(media).decode()}
         if client:
             job["client"] = client
@@ -95,6 +101,11 @@ class Broker:
         with self.changed:
             while time.monotonic() < until:
                 online = [(name, s) for name, s in self.stations.items() if s.online() and name not in tried]
+                if audio_bytes > 0:
+                    online = [(name, s) for name, s in online if s.speech]
+                    if not tried and online and all(s.max_audio_bytes < audio_bytes for _, s in online):
+                        return 413, {"detail": "Доступные станции не принимают запись такой длины."}
+                    online = [(name, s) for name, s in online if s.max_audio_bytes >= audio_bytes]
                 choices = sorted(((name, s) for name, s in online if s.pending is None),
                                  key=lambda item: not item[1].vision)
                 if not choices:
@@ -128,6 +139,10 @@ class Broker:
                 station.ready = data.get("ready") is True
                 station.speech = data.get("speech") is True
                 station.vision = data.get("vision") is True
+                limit = data.get("max_audio_bytes")
+                station.max_audio_bytes = (limit if type(limit) is int
+                                           and LEGACY_MAX_AUDIO <= limit <= MAX_AUDIO
+                                           else LEGACY_MAX_AUDIO)
                 self.changed.notify_all()
                 if data.get("monitor") is True:
                     while self.clients and now - next(iter(self.clients.values())) > CLIENT_TTL:
@@ -239,7 +254,10 @@ class Handler(BaseHTTPRequestHandler):
                 if mode not in ([], ["read"]):
                     raise ValueError("invalid mode")
                 path = f"/ask?jpeg_bytes={jpeg[0]}" + ("&mode=read" if mode else "")
-                body = self.read_body(int(jpeg[0]) + MAX_AUDIO)
+                limit = int(jpeg[0]) + MAX_AUDIO
+                if int(self.headers.get("Content-Length", "0")) > limit:
+                    return self.send_json(413, {"detail": "Слишком большой запрос."})
+                body = self.read_body(limit)
                 return self.send_json(*dispatch(path, body, broker.note_client(self.client_address[0])))
             self.send_json(404, {"detail": "Нет такого адреса."})
         except (ValueError, UnicodeError):

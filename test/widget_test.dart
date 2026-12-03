@@ -1,6 +1,5 @@
-import 'dart:typed_data';
-
 import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:image/image.dart' as image;
 import 'package:orientir/camera_frame.dart';
@@ -69,6 +68,14 @@ void main() {
     tester,
   ) async {
     SharedPreferences.setMockInitialValues({});
+    const channel = MethodChannel('orientir/wake');
+    final feedback = <String>[];
+    final messenger = tester.binding.defaultBinaryMessenger;
+    messenger.setMockMethodCallHandler(channel, (call) async {
+      if (call.method == 'feedback') feedback.add(call.arguments as String);
+      return null;
+    });
+    addTearDown(() => messenger.setMockMethodCallHandler(channel, null));
     var ready = false;
     var attempts = 0;
     await tester.pumpWidget(
@@ -89,6 +96,9 @@ void main() {
     await tester.pump();
     expect(attempts, 1);
     expect(find.text('Нет доступных станций'), findsOneWidget);
+    await tester.pump(const Duration(seconds: 5));
+    await tester.pump();
+    expect(feedback, ['failconnect']);
     ready = true;
     await tester.pump(const Duration(seconds: 5));
     await tester.pump();
@@ -97,6 +107,9 @@ void main() {
     await tester.pump(const Duration(seconds: 5));
     await tester.pump();
     expect(find.text('Нет доступных станций'), findsOneWidget);
+    await tester.pump(const Duration(seconds: 5));
+    await tester.pump();
+    expect(feedback, ['failconnect', 'loaded', 'failconnect']);
     await tester.pumpWidget(const SizedBox.shrink());
   });
 

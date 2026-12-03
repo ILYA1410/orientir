@@ -10,6 +10,17 @@ const publicRelay = String.fromEnvironment(
   defaultValue: 'https://orientir.ishakuswww.site:8447',
 );
 
+const pcmBytesPerSecond = 16000 * 2;
+const legacyAudioLimit = 8 * pcmBytesPerSecond;
+const maxAudioLimit = 25 * pcmBytesPerSecond;
+
+int advertisedAudioLimit(Map<String, dynamic> health) {
+  final limit = health['max_audio_bytes'];
+  return limit is int && limit >= legacyAudioLimit && limit <= maxAudioLimit
+      ? limit - limit % 2
+      : legacyAudioLimit;
+}
+
 class LanError implements Exception {
   const LanError(this.message, {this.statusCode});
   final String message;
@@ -52,7 +63,10 @@ class LanClient {
     Uint8List jpeg,
     Uint8List pcm, {
     bool readText = false,
-  }) {
+  }) async {
+    if (pcm.length > maxAudioLimit) {
+      throw const LanError('Вопрос слишком длинный.', statusCode: 413);
+    }
     final body = BytesBuilder(copy: false);
     body.add(jpeg);
     body.add(pcm);

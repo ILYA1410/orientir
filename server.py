@@ -26,7 +26,7 @@ from speech import AUDIO_RATE, DEFAULT_MODEL, SpeechRecognizer, SpeechUnavailabl
 
 ROOT = Path(__file__).resolve().parent
 MAX_JPEG = 512 * 1024
-MAX_AUDIO = 8 * AUDIO_RATE * 2
+MAX_AUDIO = 25 * AUDIO_RATE * 2
 log = logging.getLogger("uvicorn.error")
 
 
@@ -192,7 +192,7 @@ def create_app(
         authorize(request)
         vision = app.state.vision
         selected = await asyncio.to_thread(vision.resolve) if vision else None
-        return {"ok": True, "speech": app.state.asr is not None,
+        return {"ok": True, "speech": app.state.asr is not None, "max_audio_bytes": MAX_AUDIO,
                 "vlm_configured": vision is not None,
                 "vision_ready": selected is not None,
                 "vision_model": selected[0] if selected else None}

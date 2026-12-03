@@ -3,6 +3,14 @@ import 'dart:typed_data';
 import 'package:camera/camera.dart';
 import 'package:image/image.dart' as image;
 
+Uint8List orientLiveJpeg(Uint8List jpeg) {
+  final orientation = image.decodeJpgExif(jpeg)?.imageIfd.orientation;
+  if (orientation == null || orientation == 1) return jpeg;
+  final frame = image.decodeJpg(jpeg);
+  if (frame == null) throw const FormatException('Expected camera JPEG');
+  return image.encodeJpg(image.bakeOrientation(frame), quality: 72);
+}
+
 class FrameData {
   const FrameData(
     this.width,

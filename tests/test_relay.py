@@ -2,7 +2,7 @@ import concurrent.futures
 import unittest
 from unittest.mock import patch
 
-from infra.relay import Broker, CLIENT_TTL, HEARTBEAT_TTL, MAX_ACTIVE_CLIENTS
+from infra.relay import Broker, CLIENT_TTL, HEARTBEAT_TTL, LEGACY_MAX_AUDIO, MAX_ACTIVE_CLIENTS, MAX_AUDIO
 
 
 class RelayTest(unittest.TestCase):
@@ -39,6 +39,20 @@ class RelayTest(unittest.TestCase):
             self.assertEqual(self.broker.health()[0], 200)
         with patch("infra.relay.time.monotonic", return_value=100 + HEARTBEAT_TTL):
             self.assertEqual(self.broker.health()[0], 503)
+
+    def test_long_audio_only_goes_to_a_station_that_accepts_it(self):
+        self.mark(self.primary)
+        self.assertEqual(self.broker.health()[1]["max_audio_bytes"], LEGACY_MAX_AUDIO)
+        long_question = b"abc" + bytes(16 * 32_000)
+        self.assertEqual(self.broker.dispatch("/ask?jpeg_bytes=3", long_question)[0], 413)
+        self.broker.worker(self.backup, "heartbeat", {"ready": True, "speech": True,
+                                                      "max_audio_bytes": MAX_AUDIO})
+        self.assertEqual(self.broker.health()[1]["max_audio_bytes"], MAX_AUDIO)
+        with concurrent.futures.ThreadPoolExecutor(1) as pool:
+            response = pool.submit(self.broker.dispatch, "/ask?jpeg_bytes=3", long_question)
+            job = self.accept(self.backup)
+            self.reply(self.backup, job, "accepted")
+            self.assertEqual(response.result(timeout=1)[0], 200)
 
     def test_monitor_only_returns_active_anonymous_clients(self):
         with patch("infra.relay.time.monotonic", return_value=100):
