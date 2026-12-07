@@ -27,17 +27,18 @@ Release 0.5.4 focuses on scene inspection through the camera. Pedestrian navigat
 
 ## Team
 
-| Name | Role | Organization |
-| --- | --- | --- |
-| Sergey Komarov | School team captain | School No. 281, class 10 A |
-| Pyotr Yurov | Project team member | School No. 281, class 10 A |
-| Timofey Motyavin | Project team member | School No. 281, class 10 A |
-| Ilya Akhmetshin | Project supervisor | Inzhinirium, Bauman Moscow State Technical University |
+| Name | Organization |
+| --- | --- |
+| Sergey Komarov | School No. 281, class 10 A |
+| Pyotr Yurov | School No. 281, class 10 A |
+| Timofey Motyavin | School No. 281, class 10 A |
+| Ilya Akhmetshin | Inzhinirium, Bauman Moscow State Technical University |
 
 ## Resources
 
 - [Project documentation (Russian)](https://docs.google.com/document/d/16N1CsvoQIpFzEvc8ee1KBn4GZ19q8PfW/edit)
 - [Project presentation (Russian)](https://docs.google.com/presentation/d/1ee4-OYMk5CXkNv_OHZYn45NfUqU7KrOH/edit)
+- [License](LICENSE)
 
 ## Progress
 
@@ -241,3 +242,7 @@ Flutter tests cover the screen states. The reference images use a neutral placeh
 ## License
 
 All rights to the original Orientir Plus project materials belong to the project team members. [Terms of use (Russian)](LICENSE) · [Third-party licenses](THIRD_PARTY_NOTICES.md)
+
+Ilya Akhmetshin supervises the project.
+
+The project team members are Sergey Komarov (school team captain), Pyotr Yurov, and Timofey Motyavin.
