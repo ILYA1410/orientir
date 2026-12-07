@@ -44,6 +44,8 @@ class _InspectScreenState extends State<InspectScreen>
   String _wakeState = 'off';
   bool _wakeOptInBusy = false;
   bool _largeText = true;
+  bool _developerMode = false;
+  bool _editDeveloperMode = false;
   Uri? _savedRelay = serverAddress(publicRelay);
   String? _savedCode;
   Timer? _reconnectTimer;
@@ -121,21 +123,22 @@ class _InspectScreenState extends State<InspectScreen>
     try {
       final preferences = await SharedPreferences.getInstance();
       if (!mounted) return;
-      if (!_configuring && _code.text.isEmpty) {
+      if (!_configuring &&
+          preferences.getBool('relay_developer_mode') == true) {
         final restored = serverAddress(
           preferences.getString('relay_origin') ?? '',
         );
-        final configured = serverAddress(publicRelay);
-        _savedRelay = restored ?? configured;
-        _savedCode = _savedRelay == null
-            ? null
-            : preferences.getString('relay_code');
+        _developerMode = restored != null;
+        _savedRelay = restored ?? serverAddress(publicRelay);
+        _savedCode = _developerMode
+            ? preferences.getString('relay_code')
+            : null;
         _address.text = _savedRelay?.toString() ?? '';
         _code.text = _savedCode ?? '';
       }
       setState(() => _largeText = preferences.getBool('large_text') ?? true);
     } catch (_) {
-      // Manual pairing is available without storage.
+      // The standard relay is available without storage.
     }
   }
 
@@ -165,10 +168,14 @@ class _InspectScreenState extends State<InspectScreen>
     }
   }
 
-  String _availabilityError(Object error, {required bool hasCode}) {
+  String _availabilityError(
+    Object error, {
+    required bool hasCode,
+    required bool developerMode,
+  }) {
     if (error is LanError) {
       if (error.statusCode == 503) return 'Нет доступных станций';
-      if (error.statusCode == 401) {
+      if (error.statusCode == 401 && developerMode) {
         return hasCode ? 'Ключ доступа отклонён' : 'Нужен ключ доступа';
       }
     }
@@ -206,6 +213,7 @@ class _InspectScreenState extends State<InspectScreen>
         _connectionStatus = _availabilityError(
           error,
           hasCode: _code.text.trim().isNotEmpty,
+          developerMode: _developerMode,
         );
         _status = 'Ожидание кадра…';
         _result = _sceneSummary = _transcript = _lastPhrase = '';
@@ -289,11 +297,36 @@ class _InspectScreenState extends State<InspectScreen>
     _server?.close();
     setState(() {
       _configuring = true;
+      _editDeveloperMode = _developerMode;
       _server = null;
       _sending = false;
       _speechReady = false;
-      _status = 'При необходимости измените адрес и ключ доступа.';
+      _status = '';
     });
+  }
+
+  void _toggleDeveloperMode(bool enabled) {
+    if (!enabled) FocusScope.of(context).unfocus();
+    setState(() {
+      _editDeveloperMode = enabled;
+      _address.text = enabled
+          ? _savedRelay?.toString() ?? publicRelay
+          : publicRelay;
+      _code.text = enabled ? _savedCode ?? '' : '';
+      _status = '';
+    });
+  }
+
+  Future<void> _applyConnection() async {
+    if (_editDeveloperMode) {
+      await _start();
+    } else if (_developerMode) {
+      _developerMode = false;
+      _savedRelay = serverAddress(publicRelay);
+      _savedCode = null;
+      _closeSetup();
+      await _saveConnection();
+    }
   }
 
   void _closeSetup() {
@@ -412,11 +445,18 @@ class _InspectScreenState extends State<InspectScreen>
     if (speak) unawaited(_speak(text));
   }
 
-  Future<void> _saveConnection(Uri address, String code) async {
+  Future<void> _saveConnection({Uri? address, String code = ''}) async {
     try {
       final preferences = await SharedPreferences.getInstance();
-      await preferences.setString('relay_origin', address.toString());
-      await preferences.setString('relay_code', code);
+      if (address == null) {
+        await preferences.setBool('relay_developer_mode', false);
+        await preferences.remove('relay_origin');
+        await preferences.remove('relay_code');
+      } else {
+        await preferences.setString('relay_origin', address.toString());
+        await preferences.setString('relay_code', code);
+        await preferences.setBool('relay_developer_mode', true);
+      }
     } catch (_) {
       // The current connection remains usable without persistence.
     }
@@ -453,6 +493,7 @@ class _InspectScreenState extends State<InspectScreen>
       setState(() {
         _server = candidate;
         _configuring = false;
+        if (configuring) _developerMode = true;
         _speechReady = health['speech'] == true;
         _connectionStatus = 'Подключено';
         _status = 'Осмотр включён. Сервер на связи.';
@@ -476,23 +517,28 @@ class _InspectScreenState extends State<InspectScreen>
           );
         }
       });
-      if (configuring) await _saveConnection(address, code);
+      if (configuring) await _saveConnection(address: address, code: code);
     } catch (error) {
       if (_current(generation)) {
-        final status = _availabilityError(error, hasCode: code.isNotEmpty);
+        final status = _availabilityError(
+          error,
+          hasCode: code.isNotEmpty,
+          developerMode: configuring || _developerMode,
+        );
         final accepted =
             configuring && error is LanError && error.statusCode == 503;
         setState(() {
           _connectionStatus = status;
           if (accepted) {
             _configuring = false;
+            _developerMode = true;
             _savedRelay = address;
             _savedCode = code;
             _status = 'Ожидание кадра…';
           }
         });
         if (accepted) {
-          await _saveConnection(address, code);
+          await _saveConnection(address: address, code: code);
         } else if (configuring) {
           _report(status);
         }
@@ -845,9 +891,12 @@ class _InspectScreenState extends State<InspectScreen>
         micBusy: _micBusy,
         voiceAvailable: _speechReady,
         ttsFailed: _ttsFailed,
-        onConnect: _start,
+        onConnect: _applyConnection,
         onConfigure: _configure,
         onCancelSetup: _closeSetup,
+        developerMode: _editDeveloperMode,
+        onToggleDeveloperMode: _toggleDeveloperMode,
+        canResetConnection: _developerMode,
         onOpenCamera: _enableCamera,
         configuring: _configuring,
         cameraOpening: _cameraOpening,

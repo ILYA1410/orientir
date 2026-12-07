@@ -6,7 +6,7 @@
   <img src="docs/images/orientir-logo.png" width="250" alt="Логотип Ориентира Плюс">
 </p>
 
-[**Скачать APK для Android**](https://github.com/ILYA1410/orientir/releases/download/v0.5.3/Orientir-0.5.3-arm64-v8a.apk) · [Все сборки](https://github.com/ILYA1410/orientir/releases) · [Как подключиться](ANDROID.md#установка-на-телефон)
+[**Скачать APK для Android**](https://github.com/ILYA1410/orientir/releases/download/v0.5.4/Orientir-0.5.4-arm64-v8a.apk) · [Все сборки](https://github.com/ILYA1410/orientir/releases) · [Как подключиться](ANDROID.md#установка-на-телефон)
 
 ## Описание
 
@@ -21,7 +21,7 @@
 
 ![Человек с белой тростью и телефоном на городском тротуаре](docs/images/orientir-scene.png)
 
-Выпуск 0.5.3 предназначен для осмотра по камере. Пешеходная навигация относится к отдельному этапу проекта. Описание кадра следует использовать как дополнительный источник информации об обстановке.
+Выпуск 0.5.4 предназначен для осмотра по камере. Пешеходная навигация относится к отдельному этапу проекта. Описание кадра следует использовать как дополнительный источник информации об обстановке.
 
 ## Участники
 
@@ -66,13 +66,13 @@
 | 15.02.2027 |  |
 | 22.02.2027 |  |
 
-## Android 0.5.3
+## Android 0.5.4
 
 | Файл | Для чего |
 | --- | --- |
-| [ARM64 APK](https://github.com/ILYA1410/orientir/releases/download/v0.5.3/Orientir-0.5.3-arm64-v8a.apk) | Установка на устройства Android с ARM64 |
-| [x86_64 APK](https://github.com/ILYA1410/orientir/releases/download/v0.5.3/Orientir-0.5.3-x86_64.apk) | Установка на Android-эмулятор x86_64 |
+| [ARM64 APK](https://github.com/ILYA1410/orientir/releases/download/v0.5.4/Orientir-0.5.4-arm64-v8a.apk) | Установка на устройства Android с ARM64 |
+| [x86_64 APK](https://github.com/ILYA1410/orientir/releases/download/v0.5.4/Orientir-0.5.4-x86_64.apk) | Установка на Android-эмулятор x86_64 |
 
-Откройте APK и разрешите доступ к камере. Приложение само проверит соединение и покажет, есть ли рабочая станция на связи. Если релэй работает в закрытом режиме, добавьте ключ один раз через меню.
+Откройте APK и разрешите доступ к камере. Приложение само подключится к серверу проекта без ключа и покажет, есть ли рабочая станция на связи.
 
 [Установка и сборка Android](ANDROID.md) · [Настройка ПК и HTTPS-релэя](infra/README.md)

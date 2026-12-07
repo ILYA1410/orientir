@@ -40,6 +40,9 @@ class InspectView extends StatelessWidget {
     this.cameraOpening = false,
     this.onConfigure,
     this.onCancelSetup,
+    this.developerMode = false,
+    this.onToggleDeveloperMode,
+    this.canResetConnection = false,
     this.onOpenCamera,
     this.answer = '',
     this.summary = '',
@@ -72,6 +75,9 @@ class InspectView extends StatelessWidget {
   final bool cameraOpening;
   final VoidCallback? onConfigure;
   final VoidCallback? onCancelSetup;
+  final bool developerMode;
+  final ValueChanged<bool>? onToggleDeveloperMode;
+  final bool canResetConnection;
   final VoidCallback? onOpenCamera;
   final bool connecting;
   final bool stopping;
@@ -207,6 +213,9 @@ class InspectView extends StatelessWidget {
                           code: code,
                           status: status,
                           connecting: connecting,
+                          developerMode: developerMode,
+                          onToggleDeveloperMode: onToggleDeveloperMode,
+                          canResetConnection: canResetConnection,
                           onConnect: onConnect,
                           onCancel: onCancelSetup ?? onStop,
                         )
@@ -478,6 +487,9 @@ class _ConnectionPanel extends StatelessWidget {
     required this.code,
     required this.status,
     required this.connecting,
+    required this.developerMode,
+    required this.onToggleDeveloperMode,
+    required this.canResetConnection,
     required this.onConnect,
     required this.onCancel,
   });
@@ -485,6 +497,9 @@ class _ConnectionPanel extends StatelessWidget {
   final TextEditingController code;
   final String status;
   final bool connecting;
+  final bool developerMode;
+  final ValueChanged<bool>? onToggleDeveloperMode;
+  final bool canResetConnection;
   final VoidCallback onConnect;
   final VoidCallback onCancel;
 
@@ -498,13 +513,21 @@ class _ConnectionPanel extends StatelessWidget {
         style: Theme.of(context).textTheme.headlineLarge,
       ),
       const SizedBox(height: 16),
-      const Text(
-        'Измените адрес только для другого релэя. Укажите ключ, если сервис закрытый.',
+      CheckboxListTile(
+        contentPadding: EdgeInsets.zero,
+        controlAffinity: ListTileControlAffinity.leading,
+        title: const Text('Режим разработчика'),
+        value: developerMode,
+        onChanged: connecting || onToggleDeveloperMode == null
+            ? null
+            : (value) => onToggleDeveloperMode!(value == true),
       ),
-      const SizedBox(height: 16),
+      const SizedBox(height: 8),
       TextField(
         controller: address,
-        enabled: !connecting,
+        enabled: developerMode && !connecting,
+        minLines: 1,
+        maxLines: developerMode ? 1 : 2,
         autocorrect: false,
         keyboardType: TextInputType.url,
         textInputAction: TextInputAction.next,
@@ -518,23 +541,28 @@ class _ConnectionPanel extends StatelessWidget {
       const SizedBox(height: 12),
       TextField(
         controller: code,
-        enabled: !connecting,
+        enabled: developerMode && !connecting,
         obscureText: true,
         enableSuggestions: false,
         autocorrect: false,
         keyboardType: TextInputType.visiblePassword,
         textInputAction: TextInputAction.done,
         onSubmitted: (_) {
-          if (!connecting) onConnect();
+          if (developerMode && !connecting) onConnect();
         },
         style: Theme.of(context).textTheme.bodyLarge
             ?.copyWith(fontWeight: FontWeight.w500),
-        decoration: const InputDecoration(labelText: 'Ключ доступа'),
+        decoration: InputDecoration(
+          labelText: 'Ключ доступа',
+          helperText: developerMode ? null : 'Ключ не нужен.',
+        ),
         inputFormatters: [LengthLimitingTextInputFormatter(128)],
       ),
       const SizedBox(height: 16),
       FilledButton(
-        onPressed: connecting ? null : onConnect,
+        onPressed: connecting || (!developerMode && !canResetConnection)
+            ? null
+            : onConnect,
         child: AnimatedSwitcher(
           duration: OrientirMotion.duration(context, OrientirMotion.quick),
           child: connecting
@@ -542,14 +570,19 @@ class _ConnectionPanel extends StatelessWidget {
                   size: 28,
                   label: 'Подключаюсь к компьютеру',
                 )
-              : const Text('Подключить', key: ValueKey('connect-label')),
+              : Text(
+                  !developerMode && canResetConnection
+                      ? 'Вернуть стандартное подключение'
+                      : 'Подключить',
+                  key: const ValueKey('connect-label'),
+                ),
         ),
       ),
       TextButton(
         onPressed: onCancel,
         child: Text(connecting ? 'Отменить подключение' : 'Вернуться к камере'),
       ),
-      if (status != 'Сессия остановлена.') ...[
+      if (status.isNotEmpty && status != 'Сессия остановлена.') ...[
         const SizedBox(height: 12),
         _Notice(icon: Icons.info_outline_rounded, text: status),
       ],

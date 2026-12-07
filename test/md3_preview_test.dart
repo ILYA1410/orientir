@@ -3,6 +3,7 @@ import 'dart:io';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:orientir/lan.dart';
 import 'package:orientir/ui/inspect_view.dart';
 import 'package:orientir/ui/orientir_theme.dart';
 
@@ -41,7 +42,7 @@ void main() {
       tester.view.devicePixelRatio = 1;
       addTearDown(tester.view.resetPhysicalSize);
       addTearDown(tester.view.resetDevicePixelRatio);
-      final address = TextEditingController();
+      final address = TextEditingController(text: publicRelay);
       final code = TextEditingController();
       addTearDown(address.dispose);
       addTearDown(code.dispose);
@@ -76,6 +77,7 @@ void main() {
               largeText: true,
               onConnect: () {},
               onConfigure: () {},
+              onToggleDeveloperMode: (_) {},
               onToggleLargeText: () {},
               onToggleWake: () => wakeEnabled = true,
               onRead: () {},
