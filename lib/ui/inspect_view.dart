@@ -55,8 +55,11 @@ class InspectView extends StatelessWidget {
     this.voiceAvailable = false,
     this.ttsFailed = false,
     this.onRepeat,
+    this.onInterrupt,
     this.onRead,
     this.onToggleWake,
+    this.onToggleLive,
+    this.liveActive = false,
     this.onToggleLargeText,
     this.wakeState = 'off',
     this.largeText = false,
@@ -91,8 +94,11 @@ class InspectView extends StatelessWidget {
   final VoidCallback onDescribe;
   final VoidCallback onRecord;
   final VoidCallback? onRepeat;
+  final VoidCallback? onInterrupt;
   final VoidCallback? onRead;
   final VoidCallback? onToggleWake;
+  final VoidCallback? onToggleLive;
+  final bool liveActive;
   final VoidCallback? onToggleLargeText;
   final String wakeState;
   final bool largeText;
@@ -138,6 +144,8 @@ class InspectView extends StatelessWidget {
                               onToggleLargeText?.call();
                             case 'wake':
                               onToggleWake?.call();
+                            case 'live':
+                              onToggleLive?.call();
                             case 'stop':
                               onStop();
                             case 'connect':
@@ -156,6 +164,21 @@ class InspectView extends StatelessWidget {
                             enabled: onToggleWake != null && !recording,
                             child: const Text('Голосовая активация'),
                           ),
+                          if (onToggleLive != null)
+                            CheckedPopupMenuItem(
+                              value: 'live',
+                              checked: liveActive,
+                              enabled:
+                                  !recording &&
+                                  !micBusy &&
+                                  !asking &&
+                                  !connecting,
+                              child: Text(
+                                liveActive
+                                    ? 'Остановить Live'
+                                    : 'Запустить Live (эксперимент)',
+                              ),
+                            ),
                           if (onConfigure != null && !configuring)
                             PopupMenuItem(
                               value: 'connect',
@@ -182,6 +205,9 @@ class InspectView extends StatelessWidget {
                     text: wakeState == 'listening'
                         ? 'Скажите «Ориентир, слушай»'
                         : 'Загружаю голосовую модель…',
+                    semanticLabel: wakeState == 'listening'
+                        ? 'Голосовая активация готова. Произнесите название приложения, затем слово «слушай».'
+                        : null,
                   ),
                 ],
                 const SizedBox(height: 16),
@@ -343,7 +369,13 @@ class InspectView extends StatelessWidget {
             onPressed: stopping ? null : onStop,
             child: const Text('Остановить осмотр'),
           ),
-        if (onRepeat != null)
+        if (onInterrupt != null)
+          TextButton.icon(
+            onPressed: onInterrupt,
+            icon: const Icon(Icons.stop_rounded, size: 20),
+            label: const Text('Прервать ответ'),
+          )
+        else if (onRepeat != null)
           TextButton.icon(
             onPressed: recording || micBusy || asking ? null : onRepeat,
             icon: const Icon(Icons.volume_up_outlined, size: 20),
@@ -952,9 +984,10 @@ class _AnswerCard extends StatelessWidget {
 }
 
 class _Notice extends StatelessWidget {
-  const _Notice({required this.icon, required this.text});
+  const _Notice({required this.icon, required this.text, this.semanticLabel});
   final IconData icon;
   final String text;
+  final String? semanticLabel;
 
   @override
   Widget build(BuildContext context) => Semantics(
@@ -973,6 +1006,7 @@ class _Notice extends StatelessWidget {
           Expanded(
             child: Text(
               text,
+              semanticsLabel: semanticLabel,
               style: Theme.of(context).textTheme.bodySmall
                   ?.copyWith(color: OrientirColors.deep),
             ),

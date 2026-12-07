@@ -13,3 +13,8 @@
 
 Vosk Android and `vosk-model-small-ru-0.22` by Alpha Cephei are licensed under Apache 2.0. The build script downloads the model from [the Vosk model catalog](https://alphacephei.com/vosk/models). JNA uses the Apache 2.0 / LGPL dual license.
 
+Android classifies question audio locally with the WebRTC VAD module from
+[Android Voice Activity Detection](https://github.com/gkonovalov/android-vad)
+(MIT wrapper; WebRTC BSD-style license), distributed as
+[`com.cloudflare.realtimekit.android-vad:webrtc`](https://central.sonatype.com/artifact/com.cloudflare.realtimekit.android-vad/webrtc).
+

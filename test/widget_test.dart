@@ -1,6 +1,5 @@
-import 'dart:typed_data';
-
 import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:image/image.dart' as image;
 import 'package:orientir/camera_frame.dart';
@@ -18,6 +17,21 @@ class _TestRelay extends LanClient {
 }
 
 void main() {
+  test('iOS BGRA frames respect row padding and RGB channel order', () {
+    const stride = 72;
+    final bytes = Uint8List(stride * 16);
+    for (var y = 0; y < 16; y++) {
+      for (var x = 0; x < 16; x++) {
+        bytes[y * stride + x * 4 + (y < 8 ? 2 : 0)] = 255;
+      }
+    }
+    final encoded = encodeCameraJpeg(
+      FrameData(16, 16, [bytes], [stride], [4], 0, isBgra: true),
+    );
+    final decoded = image.decodeJpg(encoded)!;
+    expect(decoded.getPixel(8, 3).r, greaterThan(230));
+    expect(decoded.getPixel(8, 12).b, greaterThan(230));
+  });
   test(
     'Padded Android YUV rows rotate upright without reversing the scene',
     () {
@@ -57,6 +71,14 @@ void main() {
       'relay_origin': 'https://previous.example.com',
       'relay_code': 'discarded_private_phone_access',
     });
+    const channel = MethodChannel('orientir/wake');
+    final feedback = <String>[];
+    final messenger = tester.binding.defaultBinaryMessenger;
+    messenger.setMockMethodCallHandler(channel, (call) async {
+      if (call.method == 'feedback') feedback.add(call.arguments as String);
+      return null;
+    });
+    addTearDown(() => messenger.setMockMethodCallHandler(channel, null));
     var ready = false;
     var attempts = 0;
     await tester.pumpWidget(
@@ -77,6 +99,9 @@ void main() {
     await tester.pump();
     expect(attempts, 1);
     expect(find.text('Нет доступных станций'), findsOneWidget);
+    await tester.pump(const Duration(seconds: 5));
+    await tester.pump();
+    expect(feedback, ['failconnect']);
     ready = true;
     await tester.pump(const Duration(seconds: 5));
     await tester.pump();
@@ -85,6 +110,9 @@ void main() {
     await tester.pump(const Duration(seconds: 5));
     await tester.pump();
     expect(find.text('Нет доступных станций'), findsOneWidget);
+    await tester.pump(const Duration(seconds: 5));
+    await tester.pump();
+    expect(feedback, ['failconnect', 'loaded', 'failconnect']);
     await tester.pumpWidget(const SizedBox.shrink());
   });
 

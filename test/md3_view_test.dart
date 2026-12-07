@@ -71,6 +71,41 @@ void main() {
     addTearDown(tester.view.resetDevicePixelRatio);
   }
 
+  testWidgets('Stop reply replaces repeat while speech is playing', (
+    tester,
+  ) async {
+    phoneSize(tester);
+    final address = TextEditingController();
+    final code = TextEditingController();
+    addTearDown(address.dispose);
+    addTearDown(code.dispose);
+    var stops = 0;
+    await tester.pumpWidget(
+      MaterialApp(
+        theme: orientirTheme(),
+        home: InspectView(
+          address: address,
+          code: code,
+          status: 'Осмотр включён. Сервер на связи.',
+          preview: const ColoredBox(color: Colors.blueGrey),
+          serverReady: true,
+          answer: 'Стол перед вами.',
+          onConnect: () {},
+          onStop: () {},
+          onDescribe: () {},
+          onRecord: () {},
+          onRepeat: () {},
+          onInterrupt: () => stops++,
+        ),
+      ),
+    );
+    final stop = find.text('Прервать ответ');
+    expect(find.text('Повторить подсказку'), findsNothing);
+    await tester.ensureVisible(stop);
+    await tester.tap(stop);
+    expect(stops, 1);
+  });
+
   testWidgets(
     'Five rendered lines keep the live camera; six expand the answer',
     (tester) async {

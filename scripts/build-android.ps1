@@ -2,7 +2,9 @@
 param(
     [ValidateSet('Emulator', 'Phone', 'Release', 'Debug')]
     [string]$Target = 'Emulator',
-    [string]$RelayUrl
+    [string]$RelayUrl,
+    [switch]$LiveExperiment,
+    [switch]$TestInstall
 )
 
 $ErrorActionPreference = 'Stop'
@@ -45,6 +47,13 @@ try {
     }
     if ($RelayUrl) {
         $buildOptions += "--dart-define=ORIENTIR_RELAY_URL=$RelayUrl"
+    }
+    if ($LiveExperiment) {
+        $buildOptions += '--dart-define=ORIENTIR_EXPERIMENTAL_LIVE=true'
+    }
+    if ($TestInstall) {
+        $testVariant = if ($LiveExperiment) { 'live' } else { 'alpha' }
+        $buildOptions += "--dart-define=ORIENTIR_ANDROID_TEST_VARIANT=$testVariant"
     }
     & $flutter build apk --no-pub @buildOptions
     exit $LASTEXITCODE

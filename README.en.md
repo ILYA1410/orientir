@@ -8,13 +8,15 @@
 
 [**Download the Android APK**](https://github.com/ILYA1410/orientir/releases/download/v0.5.4/Orientir-0.5.4-arm64-v8a.apk) · [All builds](https://github.com/ILYA1410/orientir/releases) · [Connection guide](ANDROID.md#установка-на-телефон)
 
+**Orientir is coming to iPhone!** Release 0.5.3-ios includes an iOS Simulator build and an iPhone IPA alongside the Android APKs. Installing the IPA on a device requires signing with your Apple team. [Download the builds](https://github.com/ILYA1410/orientir/releases/tag/v0.5.3-ios) · [iPhone guide (Russian)](iOS.md)
+
 ## About
 
-**Orientir Plus** helps blind and low-vision users get information about their surroundings through an Android phone camera. For example, users can find out which objects are in view indoors or ask the app to read a sign by a building entrance.
+**Orientir Plus** helps blind and low-vision users get information about their surroundings through a phone camera. For example, users can find out which objects are in view indoors or ask the app to read a sign by a building entrance.
 
 - **Scene inspection.** The app names familiar objects in the frame, such as people, buses, or furniture.
 - **Questions and text reading.** The app accepts short questions in Russian and answers using a recent frame. A vision model on the workstation can describe the full scene and read legible signs when available.
-- **Wake phrase.** Enable voice activation in the Android app and say «Ориентир, слушай» to start recording a question. [Phone setup (Russian)](ANDROID.md#голосовая-активация-на-телефоне).
+- **Wake phrase.** Enable voice activation in the Android app and say «Ориентир, слушай» to start recording a question. [Phone setup (Russian)](README.md#голосовая-активация-на-телефоне).
 - **Accessibility.** The camera, controls, and answer stay on one screen. The main controls are large and high-contrast. The app displays and speaks each answer, and users can expand longer descriptions.
 
 The app checks service availability at launch. The HTTPS relay chooses a ready workstation for each request. One model recognizes speech and another analyzes the image. The app receives a text response and reads it aloud using the system voice.
@@ -36,8 +38,6 @@ Release 0.5.4 focuses on scene inspection through the camera. Pedestrian navigat
 
 - [Project documentation (Russian)](https://docs.google.com/document/d/16N1CsvoQIpFzEvc8ee1KBn4GZ19q8PfW/edit)
 - [Project presentation (Russian)](https://docs.google.com/presentation/d/1ee4-OYMk5CXkNv_OHZYn45NfUqU7KrOH/edit)
-- [Interface design](DESIGN.md)
-- [Windows workstation user guide (Russian)](infra/README.md#окно-рабочей-станции)
 - [License](LICENSE)
 
 ## Progress
@@ -75,4 +75,8 @@ Release 0.5.4 focuses on scene inspection through the camera. Pedestrian navigat
 
 Open the APK and grant camera access. The app connects to the project server without an access key and shows whether a workstation is ready.
 
-[Install or build for Android (Russian)](ANDROID.md) · [Workstation and HTTPS relay setup (Russian)](infra/README.md)
+### [**Install or build for Android (Russian)**](ANDROID.md)
+
+[Workstation and HTTPS relay setup (Russian)](README.md#https-релэй-и-рабочая-станция-ориентира)
+
+[Interface design (Russian)](README.md#описание-интерфейса)
