@@ -195,25 +195,23 @@ The project relay uses the top-level setting `"public_access": true` in `/etc/or
 
 The app opens to the camera. The connection status appears above the preview, and large buttons sit below it. When **«Подключено»** (Connected) appears, point the camera at an object or a sign and tap **«Описать, что передо мной»** (Describe what is in front of me). Tap **«Спросить голосом»** (Ask by voice) to ask about the scene, or **«Читать текст»** (Read text) to read a sign.
 
-<img src="docs/images/android-camera.png" width="330" alt="Orientir's main screen with the camera on and the scene description button">
-
-*Example camera screen. The status under the logo reads “Connected.” The yellow button describes the scene, which shows an electric bus on Varvarka Street.* [Photograph, CC0](https://commons.wikimedia.org/wiki/File:Moscow,_Varvarka_Street,_Kamaz-6282_on_route_m90,_July_2025_02.jpg)
-
 ### Reading and listening to answers
 
 When the answer is ready, the app displays the text and reads it aloud in Russian. A longer answer expands on the same screen. Read the full text, return to the camera, or reopen the last description. Tap **«Повторить подсказку»** (Repeat hint) to hear it again.
 
-<img src="docs/images/android-answer.png" width="330" alt="Expanded Orientir answer describing a blue electric bus on route m90">
-
-*Example expanded answer. The button below the description brings the camera back, and the other controls remain available at the bottom.*
+| Camera | Full answer |
+| :---: | :---: |
+| <img src="docs/images/android-camera.png" width="235" alt="Orientir's main screen with the camera on and the scene description button"> | <img src="docs/images/android-answer.png" width="235" alt="Expanded Orientir answer describing a blue electric bus on route m90"> |
+| *Example camera screen. The status under the logo reads “Connected.” The yellow button describes the scene, which shows an electric bus on Varvarka Street.* [Photograph, CC0](https://commons.wikimedia.org/wiki/File:Moscow,_Varvarka_Street,_Kamaz-6282_on_route_m90,_July_2025_02.jpg) | *Example expanded answer. The button below the description brings the camera back, and the other controls remain available at the bottom.* |
 
 ### Settings
 
 Open the menu in the upper right. Use **«Крупный шрифт»** (Large text) for larger labels, **«Голосовая активация»** (Voice activation) to enable the wake phrase, and **«Остановить осмотр»** (Stop inspection) to turn off the camera. The project server is preset under **«Адрес и ключ доступа»**. Turn on **«Режим разработчика»** (Developer mode) to change the address or key.
 
-<img src="docs/images/android-menu.png" width="330" alt="Orientir settings menu with large text and voice activation">
-
-*The Android settings menu. Check marks indicate which options are enabled.*
+| Settings menu | Server address and access key |
+| :---: | :---: |
+| <img src="docs/images/android-menu.png" width="235" alt="Orientir settings menu with large text and voice activation"> | <img src="docs/images/android-connection.png" width="235" alt="Preset server address and empty access key field with developer mode off"> |
+| *The Android settings menu. Check marks indicate which options are enabled.* | *The project server address is preset, and the access key field is empty. The app connects automatically. Turn on Developer mode to change the address or enter a key for another server.* |
 
 <details>
 <summary>Colors, dimensions, and transitions</summary>
