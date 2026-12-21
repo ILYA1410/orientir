@@ -2,12 +2,14 @@ import concurrent.futures
 import unittest
 from unittest.mock import patch
 
-from infra.relay import Broker, CLIENT_TTL, HEARTBEAT_TTL, LEGACY_MAX_AUDIO, MAX_ACTIVE_CLIENTS, MAX_AUDIO
+from infra.relay import Broker, CLIENT_TTL, HEARTBEAT_TTL, LEGACY_MAX_AUDIO, MAX_ACTIVE_CLIENTS, MAX_AUDIO, MAX_STATIONS
 
 
 class RelayTest(unittest.TestCase):
     def setUp(self):
-        self.broker = Broker({"phone_token": "test", "stations": {"primary": "a", "backup": "b"}})
+        self.broker = Broker({})
+        for name in ("primary", "backup"):
+            self.broker.station_request(name, "127.0.0.1", "heartbeat", {})
         self.primary, self.backup = self.broker.stations.values()
 
     def mark(self, station, ready=True, vision=True):
@@ -39,6 +41,21 @@ class RelayTest(unittest.TestCase):
             self.assertEqual(self.broker.health()[0], 200)
         with patch("infra.relay.time.monotonic", return_value=100 + HEARTBEAT_TTL):
             self.assertEqual(self.broker.health()[0], 503)
+
+    def test_unknown_workstation_registers_and_capacity_is_reclaimed(self):
+        broker = Broker({})
+        with patch("infra.relay.time.monotonic", return_value=100):
+            for i in range(MAX_STATIONS):
+                self.assertEqual(broker.station_request(f"station-{i}", "192.0.2.1",
+                    "heartbeat", {"ready": True})[0], 200)
+            self.assertEqual(broker.station_request("overflow", "192.0.2.1",
+                "heartbeat", {"ready": True})[0], 429)
+            self.assertEqual(broker.station_request("station-0", "192.0.2.2",
+                "heartbeat", {"ready": True})[0], 409)
+        with patch("infra.relay.time.monotonic", return_value=100 + HEARTBEAT_TTL):
+            self.assertEqual(broker.station_request("new", "192.0.2.2",
+                "heartbeat", {"ready": True})[0], 200)
+            self.assertEqual(list(broker.stations), ["new"])
 
     def test_long_audio_only_goes_to_a_station_that_accepts_it(self):
         self.mark(self.primary)

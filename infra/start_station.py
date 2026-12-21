@@ -14,6 +14,11 @@ import threading
 from urllib.parse import urlsplit
 
 ROOT = Path(__file__).resolve().parents[1]
+DEFAULT_VISION = "qwen3-vl-4b-instruct"
+VISION_MODELS = {
+    f"qwen3-vl-{size}b-instruct": f"lmstudio-community/Qwen3-VL-{size}B-Instruct-GGUF"
+    for size in (2, 4, 8, 32)
+}
 
 
 class StationVision:
@@ -45,6 +50,32 @@ class StationVision:
     def instances(self):
         return {entry["identifier"] for entry in json.loads(self.command("ps", "--json"))}
 
+    def available_model(self):
+        models = json.loads(self.command("ls", "--json"))
+        for model in models:
+            key = model.get("modelKey", "")
+            if (key.lower().rsplit("/", 1)[-1] == self.model.lower()
+                    and model.get("vision") is True):
+                return key
+        return None
+
+    def download(self, stopping):
+        repository = VISION_MODELS[self.model]
+        print(f"Скачиваю {repository} (Q4_K_M) с Hugging Face. Это может занять время.", flush=True)
+        process = subprocess.Popen(
+            [str(self.cli), "get", repository + "@q4_k_m", "--gguf", "--yes"],
+            stdin=subprocess.DEVNULL, creationflags=subprocess.CREATE_NO_WINDOW,
+        )
+        try:
+            while process.poll() is None:
+                if stopping.wait(0.5):
+                    return False
+            if process.returncode:
+                raise subprocess.CalledProcessError(process.returncode, process.args)
+            return not stopping.is_set()
+        finally:
+            terminate(process)
+
     def prepare(self, stopping):
         if not self.model or stopping.is_set():
             return
@@ -69,12 +100,26 @@ class StationVision:
                 return
             self.requested_model = True
             if self.identifier not in loaded:
+                model = self.model
+                if self.model in VISION_MODELS:
+                    model = self.available_model()
+                    if not model:
+                        if not self.download(stopping):
+                            return
+                        model = self.available_model()
+                    if not model:
+                        raise ValueError("Downloaded vision model is unavailable")
+                if stopping.is_set():
+                    return
                 print(f"Загружаю модель {self.model}.", flush=True)
-                self.command("load", self.model, "--identifier", self.identifier, "--context-length", "4096",
+                self.command("load", model, "--identifier", self.identifier, "--context-length", "4096",
                              "--parallel", "1", "-y", timeout=180)
             print(f"Модель {self.model} готова.", flush=True)
         except (OSError, ValueError, KeyError, TypeError, subprocess.SubprocessError) as error:
-            print(f"LM Studio не готова ({type(error).__name__}). Доступен режим YOLO.", flush=True)
+            detail = str(error)
+            if isinstance(error, subprocess.CalledProcessError) and error.output:
+                detail = error.output.strip().splitlines()[-1]
+            print(f"LM Studio не готова ({type(error).__name__}): {detail}. Доступен режим YOLO.", flush=True)
 
     def close(self):
         if not (self.requested_model or self.started_api):
@@ -123,11 +168,10 @@ def start(config_path, monitor, stopping):
         probe.setsockopt(socket.SOL_SOCKET, socket.SO_EXCLUSIVEADDRUSE, 1)
         probe.bind(("127.0.0.1", local.port))
     backend_env = os.environ.copy()
-    backend_env.update(ORIENTIR_LOCAL_CODE=config["local_code"])
     backend_env.setdefault("OMP_NUM_THREADS", "2")
     backend_env.setdefault("MKL_NUM_THREADS", "2")
     children = []
-    vision = StationVision(config_path, config.get("model", "qwen3-vl-4b-instruct"))
+    vision = StationVision(config_path, config.get("model", DEFAULT_VISION))
     model_thread = threading.Thread(target=vision.prepare, args=(stopping,))
     result = 0
     try:

@@ -8,7 +8,7 @@ import 'package:orientir/main.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
 class _TestRelay extends LanClient {
-  _TestRelay(this.readHealth) : super(Uri.https('orientir.example.com'), '');
+  _TestRelay(this.readHealth) : super(Uri.https('orientir.example.com'));
 
   final Map<String, dynamic> Function() readHealth;
 
@@ -84,9 +84,8 @@ void main() {
     await tester.pumpWidget(
       MaterialApp(
         home: InspectScreen(
-          createClient: (address, code) {
+          createClient: (address) {
             expect(address, serverAddress(publicRelay));
-            expect(code, isEmpty);
             attempts++;
             return _TestRelay(() {
               if (!ready) throw const LanError('Unavailable', statusCode: 503);
@@ -128,9 +127,8 @@ void main() {
     'Developer mode unlocks overrides and can restore the project relay',
     (tester) async {
       SharedPreferences.setMockInitialValues({});
-      const key = 'example_private_phone_access';
       final custom = serverAddress('https://private.example.com:8447');
-      final connections = <(Uri, String)>[];
+      final connections = <Uri>[];
       await tester.pumpWidget(
         MaterialApp(
           builder: (context, child) => MediaQuery(
@@ -138,10 +136,10 @@ void main() {
             child: child!,
           ),
           home: InspectScreen(
-            createClient: (address, code) {
-              connections.add((address, code));
+            createClient: (address) {
+              connections.add(address);
               return _TestRelay(() {
-                if (address == custom && code == key) {
+                if (address == custom) {
                   throw const LanError('Unavailable', statusCode: 503);
                 }
                 return {'ok': true, 'speech': true};
@@ -154,7 +152,7 @@ void main() {
       Future<void> openConnection() async {
         await tester.tap(find.byTooltip('Настройки'));
         await tester.pumpAndSettle();
-        await tester.tap(find.text('Адрес и ключ доступа'));
+        await tester.tap(find.text('Адрес сервера'));
         await tester.pumpAndSettle();
       }
 
@@ -163,18 +161,15 @@ void main() {
         'Режим разработчика',
       );
       final address = find.widgetWithText(TextField, 'Адрес сервера');
-      final accessKey = find.widgetWithText(TextField, 'Ключ доступа');
-      expect(connections.single, (serverAddress(publicRelay), ''));
+      expect(connections.single, serverAddress(publicRelay));
       await openConnection();
       expect(tester.widget<CheckboxListTile>(toggle).value, isFalse);
       expect(tester.widget<TextField>(address).enabled, isFalse);
       expect(tester.widget<TextField>(address).controller!.text, publicRelay);
-      expect(tester.widget<TextField>(accessKey).enabled, isFalse);
-      expect(tester.widget<TextField>(accessKey).controller!.text, isEmpty);
+
       await tester.tap(toggle);
       await tester.pumpAndSettle();
       await tester.enterText(address, custom.toString());
-      await tester.enterText(accessKey, key);
       await tester.ensureVisible(find.text('Подключить'));
       await tester.tap(find.text('Подключить'));
       await tester.pumpAndSettle();
@@ -182,8 +177,8 @@ void main() {
       expect(find.text('Ключ доступа'), findsNothing);
       final prefs = await SharedPreferences.getInstance();
       expect(prefs.getBool('relay_developer_mode'), isTrue);
-      expect(prefs.getString('relay_code'), key);
-      expect(connections.last, (custom, key));
+      expect(prefs.getString('relay_code'), isNull);
+      expect(connections.last, custom);
 
       await openConnection();
       expect(tester.widget<CheckboxListTile>(toggle).value, isTrue);
@@ -195,7 +190,7 @@ void main() {
       await tester.tap(find.text('Вернуть стандартное подключение'));
       await tester.pumpAndSettle();
       expect(find.text('Подключено'), findsOneWidget);
-      expect(connections.last, (serverAddress(publicRelay), ''));
+      expect(connections.last, serverAddress(publicRelay));
       expect(prefs.getBool('relay_developer_mode'), isFalse);
       expect(prefs.getString('relay_code'), isNull);
       await tester.pumpWidget(const SizedBox.shrink());

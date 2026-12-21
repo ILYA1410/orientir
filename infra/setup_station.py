@@ -1,14 +1,11 @@
 """Prepare a Windows workstation and start it using the existing launcher."""
 
 import argparse
-from getpass import getpass
 from hashlib import sha256
 import json
 import msvcrt
 import os
 from pathlib import Path
-import re
-import secrets
 import shutil
 import subprocess
 import sys
@@ -82,17 +79,9 @@ def prepare_environment(directory):
 def configure_station():
     if CONFIG.is_file():
         return
-    print("Введите имя и токен станции, которые выдал оператор релэя.")
-    name = input("Имя станции: ").strip()
-    token = getpass("Токен станции: ").strip()
-    if not re.fullmatch(r"[\w-]{1,40}", name) or not token:
-        raise ValueError("Введите выданный токен и имя станции до 40 символов из букв, цифр, дефисов или подчёркиваний.")
     config = {
         "relay": RELAY,
-        "name": name,
-        "token": token,
         "local": "http://127.0.0.1:18765",
-        "local_code": f"{secrets.randbelow(100_000_000):08d}",
     }
     payload = json.dumps(config, ensure_ascii=False, indent=2) + "\n"
     with NamedTemporaryFile(dir=CONFIG.parent, prefix=CONFIG.name + ".", suffix=".tmp",

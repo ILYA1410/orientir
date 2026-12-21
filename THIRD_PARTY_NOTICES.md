@@ -8,7 +8,7 @@
 - [PyTorch](https://github.com/pytorch/pytorch/blob/main/LICENSE) и [TorchAudio](https://github.com/pytorch/audio/blob/main/LICENSE) — BSD-style; лицензии сторонних компонентов находятся в их дистрибутивах.
 - Flutter и Dart-пакеты указаны в `pubspec.lock`. Лицензии пакетов доступны через стандартный реестр лицензий Flutter и в самих пакетах.
 - Индикатор Material 3 Expressive в версиях до 0.5.2: [material3_indicators](https://github.com/JAICHANGPARK/material3_indicators), MIT, Copyright (c) 2026 JAICHANGPARK. Полный текст лицензии входит в пакет и стандартный реестр лицензий Flutter тех выпусков.
-- Qwen и офлайн-голос устанавливаются отдельно. Лицензия официальной [Qwen3-VL-2B-Instruct](https://huggingface.co/Qwen/Qwen3-VL-2B-Instruct) — Apache-2.0. У производных моделей и голосов могут быть собственные условия.
+- Qwen3-VL Instruct (2B, 4B, 8B, 32B) — Apache-2.0, модели и GGUF-компоненты загружаются из [LM Studio Community на Hugging Face](https://huggingface.co/lmstudio-community). LM Studio устанавливается отдельно. У офлайн-голосов могут быть собственные условия.
 # Android voice activation
 
 Vosk Android and `vosk-model-small-ru-0.22` by Alpha Cephei are licensed under Apache 2.0. The build script downloads the model from [the Vosk model catalog](https://alphacephei.com/vosk/models). JNA uses the Apache 2.0 / LGPL dual license.

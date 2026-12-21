@@ -4,14 +4,12 @@ import argparse
 import asyncio
 import base64
 from contextlib import asynccontextmanager
-import hmac
 import json
 import logging
 import os
 from pathlib import Path
 from typing import Literal
 import re
-import secrets
 from threading import Lock
 from time import monotonic
 from urllib.request import HTTPRedirectHandler, ProxyHandler, Request as UrlRequest, build_opener
@@ -127,13 +125,10 @@ def create_app(
     yolo: Path,
     asr_model: str | None = DEFAULT_MODEL,
     vlm: str = "",
-    code: str | None = None,
     *,
     asr_cache: Path = ROOT / "models" / "gigaam",
     asr_device: str = "cpu",
 ) -> FastAPI:
-    code = code or f"{secrets.randbelow(100_000_000):08d}"
-
     @asynccontextmanager
     async def lifespan(app: FastAPI):
         app.state.detector = Detector(yolo)
@@ -150,18 +145,11 @@ def create_app(
                     "Не удалось загрузить GigaAM (%s: %s). Проверьте зависимости и файлы в %s. "
                     "Описание кадра остаётся доступным.", type(error).__name__, error, asr_cache,
                 )
-        if not os.environ.get("ORIENTIR_LOCAL_CODE"):
-            log.info("Код подключения телефона: %s", code)
         yield
 
     app = FastAPI(lifespan=lifespan, docs_url=None, redoc_url=None, openapi_url=None)
     app.state.vision = VisionModel(vlm) if vlm else None
     frame_slot, ask_slot = asyncio.Lock(), asyncio.Lock()
-
-    def authorize(request: Request):
-        header = request.headers.get("x-orientir-code", "").encode("utf-8")
-        if not hmac.compare_digest(header, code.encode("ascii")):
-            raise HTTPException(401, "Проверьте код подключения.")
 
     async def read(request: Request, limit: int) -> bytes:
         body = bytearray()
@@ -189,7 +177,6 @@ def create_app(
 
     @app.get("/health")
     async def health(request: Request):
-        authorize(request)
         vision = app.state.vision
         selected = await asyncio.to_thread(vision.resolve) if vision else None
         return {"ok": True, "speech": app.state.asr is not None, "max_audio_bytes": MAX_AUDIO,
@@ -199,7 +186,6 @@ def create_app(
 
     @app.post("/frame")
     async def frame(request: Request):
-        authorize(request)
         if frame_slot.locked():
             raise HTTPException(429, "Детектор занят.")
         async with frame_slot:
@@ -214,7 +200,6 @@ def create_app(
 
     @app.post("/ask")
     async def ask(request: Request, jpeg_bytes: int, mode: Literal["describe", "read"] = "describe"):
-        authorize(request)
         if not 0 < jpeg_bytes <= MAX_JPEG:
             raise HTTPException(422, "Нужен актуальный кадр.")
         if ask_slot.locked():
@@ -266,7 +251,7 @@ def create_app(
 
 if __name__ == "__main__":
     parser = argparse.ArgumentParser(description="Локальный сервер Orientir")
-    parser.add_argument("--host", default="127.0.0.1")
+    parser.add_argument("--host", choices=("127.0.0.1", "::1"), default="127.0.0.1")
     parser.add_argument("--port", default=8765, type=int)
     parser.add_argument("--yolo", type=Path, default=ROOT / "yolov8n.onnx")
     parser.add_argument("--asr", default=DEFAULT_MODEL, choices=(DEFAULT_MODEL, "v3_e2e_ctc", "none"),
@@ -278,7 +263,6 @@ if __name__ == "__main__":
     args = parser.parse_args()
     uvicorn.run(
         create_app(args.yolo, None if args.asr == "none" else args.asr, args.vlm,
-                   code=os.environ.get("ORIENTIR_LOCAL_CODE"),
                    asr_cache=args.asr_cache, asr_device=args.asr_device),
         host=args.host, port=args.port, access_log=False, limit_concurrency=16, ws="none",
     )

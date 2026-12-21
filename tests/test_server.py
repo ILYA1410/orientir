@@ -33,7 +33,7 @@ class FixedRecognizer:
 
 class SpeechStartupTest(unittest.IsolatedAsyncioTestCase):
     async def test_failed_model_load_leaves_image_detector_available(self):
-        app = create_app(ROOT / "yolov8n.onnx", code="12345678")
+        app = create_app(ROOT / "yolov8n.onnx")
         with patch("server.SpeechRecognizer", autospec=True, side_effect=RuntimeError("missing weights")):
             with self.assertLogs("uvicorn.error", level="WARNING") as logs:
                 async with app.router.lifespan_context(app):
@@ -45,7 +45,7 @@ class SpeechStartupTest(unittest.IsolatedAsyncioTestCase):
         with TemporaryDirectory(prefix="Ориентир ") as directory:
             model = Path(directory) / "yolov8n.onnx"
             shutil.copyfile(ROOT / model.name, model)
-            app = create_app(model, code="12345678")
+            app = create_app(model)
             async with app.router.lifespan_context(app):
                 self.assertIsNotNone(app.state.detector)
 
@@ -54,8 +54,7 @@ class ServerTest(unittest.TestCase):
     @classmethod
     def setUpClass(cls):
         cls.real_asr = os.environ.get("ORIENTIR_TEST_REAL_ASR") == "1"
-        cls.app = create_app(ROOT / "yolov8n.onnx", DEFAULT_MODEL if cls.real_asr else None,
-                             code="12345678")
+        cls.app = create_app(ROOT / "yolov8n.onnx", DEFAULT_MODEL if cls.real_asr else None)
         cls.server = uvicorn.Server(uvicorn.Config(cls.app, log_level="error", ws="none"))
         cls.listener = socket.socket()
         cls.listener.bind(("127.0.0.1", 0))
@@ -76,8 +75,8 @@ class ServerTest(unittest.TestCase):
         cls.thread.join(timeout=5)
         cls.listener.close()
 
-    def request(self, path, body=None, code="12345678", timeout=6):
-        request = Request(self.base + path, data=body, headers={"X-Orientir-Code": code})
+    def request(self, path, body=None, timeout=6):
+        request = Request(self.base + path, data=body)
         try:
             with urlopen(request, timeout=timeout) as response:
                 return response.status, json.load(response)
@@ -85,8 +84,7 @@ class ServerTest(unittest.TestCase):
             with error:
                 return error.code, json.load(error)
 
-    def test_pairing_and_payload_limits(self):
-        self.assertEqual(self.request("/health", code="00000000")[0], 401)
+    def test_public_health_and_payload_limits(self):
         self.assertEqual(self.request("/health")[0], 200)
         self.assertEqual(self.request("/frame", b"x" * (MAX_JPEG + 1))[0], 413)
         self.assertEqual(self.request("/frame", b"invalid")[0], 422)

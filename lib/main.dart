@@ -32,7 +32,7 @@ class Orientir extends StatelessWidget {
 class InspectScreen extends StatefulWidget {
   const InspectScreen({super.key, this.createClient = LanClient.new});
 
-  final LanClient Function(Uri, String) createClient;
+  final LanClient Function(Uri) createClient;
 
   @override
   State<InspectScreen> createState() => _InspectScreenState();
@@ -60,14 +60,12 @@ class _InspectScreenState extends State<InspectScreen>
   bool _developerMode = false;
   bool _editDeveloperMode = false;
   Uri? _savedRelay = serverAddress(publicRelay);
-  String? _savedCode;
   Timer? _reconnectTimer;
   int _cameraGeneration = 0;
   bool _cameraOpening = false;
   bool _cameraWanted = true;
   bool _visible = true;
   bool _configuring = false;
-  final _code = TextEditingController();
   final _tts = FlutterTts();
   final _recorder = AudioRecorder();
   final _clock = Stopwatch()..start();
@@ -152,12 +150,10 @@ class _InspectScreenState extends State<InspectScreen>
         );
         _developerMode = restored != null;
         _savedRelay = restored ?? serverAddress(publicRelay);
-        _savedCode = _developerMode
-            ? preferences.getString('relay_code')
-            : null;
         _address.text = _savedRelay?.toString() ?? '';
-        _code.text = _savedCode ?? '';
       }
+      await preferences.remove('relay_code');
+      if (!mounted) return;
       setState(() => _largeText = preferences.getBool('large_text') ?? true);
     } catch (_) {
       // The standard relay is available without storage.
@@ -183,8 +179,7 @@ class _InspectScreenState extends State<InspectScreen>
         _micBusy ||
         _stopping ||
         _savedRelay == null ||
-        _savedRelay != serverAddress(_address.text) ||
-        (_savedCode ?? '') != _code.text.trim()) {
+        _savedRelay != serverAddress(_address.text)) {
       return;
     }
     if (_server == null) {
@@ -194,16 +189,9 @@ class _InspectScreenState extends State<InspectScreen>
     }
   }
 
-  String _availabilityError(
-    Object error, {
-    required bool hasCode,
-    required bool developerMode,
-  }) {
+  String _availabilityError(Object error) {
     if (error is LanError) {
       if (error.statusCode == 503) return 'Нет доступных станций';
-      if (error.statusCode == 401 && developerMode) {
-        return hasCode ? 'Ключ доступа отклонён' : 'Нужен ключ доступа';
-      }
     }
     return 'Нет связи с сервисом';
   }
@@ -244,11 +232,7 @@ class _InspectScreenState extends State<InspectScreen>
         _server = null;
         _speechReady = false;
         _sending = false;
-        _connectionStatus = _availabilityError(
-          error,
-          hasCode: _code.text.trim().isNotEmpty,
-          developerMode: _developerMode,
-        );
+        _connectionStatus = _availabilityError(error);
         _status = 'Ожидание кадра…';
         _result = _sceneSummary = _transcript = _lastPhrase = '';
       });
@@ -348,7 +332,6 @@ class _InspectScreenState extends State<InspectScreen>
       _address.text = enabled
           ? _savedRelay?.toString() ?? publicRelay
           : publicRelay;
-      _code.text = enabled ? _savedCode ?? '' : '';
       _status = '';
     });
   }
@@ -359,7 +342,6 @@ class _InspectScreenState extends State<InspectScreen>
     } else if (_developerMode) {
       _developerMode = false;
       _savedRelay = serverAddress(publicRelay);
-      _savedCode = null;
       _closeSetup();
       await _saveConnection();
     }
@@ -371,7 +353,6 @@ class _InspectScreenState extends State<InspectScreen>
       _configuring = false;
       _starting = false;
       _address.text = _savedRelay?.toString() ?? publicRelay;
-      _code.text = _savedCode ?? '';
       _status = 'Ожидание кадра…';
     });
     unawaited(_maybeConnect());
@@ -580,7 +561,7 @@ class _InspectScreenState extends State<InspectScreen>
     if (speak) unawaited(_speak(text));
   }
 
-  Future<void> _saveConnection({Uri? address, String code = ''}) async {
+  Future<void> _saveConnection({Uri? address}) async {
     try {
       final preferences = await SharedPreferences.getInstance();
       if (address == null) {
@@ -589,7 +570,6 @@ class _InspectScreenState extends State<InspectScreen>
         await preferences.remove('relay_code');
       } else {
         await preferences.setString('relay_origin', address.toString());
-        await preferences.setString('relay_code', code);
         await preferences.setBool('relay_developer_mode', true);
       }
     } catch (_) {
@@ -610,15 +590,10 @@ class _InspectScreenState extends State<InspectScreen>
       _report('Введите адрес HTTPS.');
       return;
     }
-    final code = _code.text.trim();
-    if (code.isNotEmpty && !RegExp(r'^[A-Za-z0-9_-]{24,128}$').hasMatch(code)) {
-      _report('Проверьте формат ключа доступа.');
-      return;
-    }
     final configuring = _configuring;
     if (configuring) FocusScope.of(context).unfocus();
     final generation = ++_generation;
-    final candidate = widget.createClient(address, code);
+    final candidate = widget.createClient(address);
     setState(() {
       _starting = true;
       if (configuring) _status = 'Проверяю соединение…';
@@ -639,7 +614,6 @@ class _InspectScreenState extends State<InspectScreen>
         _connectionStatus = 'Подключено';
         _status = 'Осмотр включён. Сервер на связи.';
         _savedRelay = address;
-        _savedCode = code;
         _result = '';
         _sceneSummary = '';
         _transcript = '';
@@ -658,14 +632,10 @@ class _InspectScreenState extends State<InspectScreen>
           );
         }
       });
-      if (configuring) await _saveConnection(address: address, code: code);
+      if (configuring) await _saveConnection(address: address);
     } catch (error) {
       if (_current(generation)) {
-        final status = _availabilityError(
-          error,
-          hasCode: code.isNotEmpty,
-          developerMode: configuring || _developerMode,
-        );
+        final status = _availabilityError(error);
         _connectionFeedback(false);
         final accepted =
             configuring && error is LanError && error.statusCode == 503;
@@ -675,12 +645,11 @@ class _InspectScreenState extends State<InspectScreen>
             _configuring = false;
             _developerMode = true;
             _savedRelay = address;
-            _savedCode = code;
             _status = 'Ожидание кадра…';
           }
         });
         if (accepted) {
-          await _saveConnection(address: address, code: code);
+          await _saveConnection(address: address);
         } else if (configuring) {
           _report(status);
         }
@@ -1275,7 +1244,6 @@ class _InspectScreenState extends State<InspectScreen>
     unawaited(_camera?.dispose());
     if (_ttsReady) unawaited(_tts.stop());
     _address.dispose();
-    _code.dispose();
     super.dispose();
   }
 
@@ -1299,7 +1267,6 @@ class _InspectScreenState extends State<InspectScreen>
       minScaleFactor: _largeText ? 1.16 : 1,
       child: InspectView(
         address: _address,
-        code: _code,
         status: _status,
         connectionStatus: _connectionStatus,
         preview: preview,

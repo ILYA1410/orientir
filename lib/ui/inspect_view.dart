@@ -1,7 +1,6 @@
 import 'dart:math' as math;
 
 import 'package:flutter/material.dart';
-import 'package:flutter/services.dart';
 
 import 'orientir_theme.dart';
 
@@ -27,7 +26,6 @@ class InspectView extends StatelessWidget {
   const InspectView({
     super.key,
     required this.address,
-    required this.code,
     required this.status,
     this.connectionStatus = 'Нет связи с сервисом',
     required this.onConnect,
@@ -66,7 +64,6 @@ class InspectView extends StatelessWidget {
   });
 
   final TextEditingController address;
-  final TextEditingController code;
   final String status;
   final String connectionStatus;
   final String answer;
@@ -187,7 +184,7 @@ class InspectView extends StatelessWidget {
                                   !asking &&
                                   !micBusy &&
                                   !recording,
-                              child: const Text('Адрес и ключ доступа'),
+                              child: const Text('Адрес сервера'),
                             ),
                           if (ready && !configuring)
                             const PopupMenuItem(
@@ -236,7 +233,6 @@ class InspectView extends StatelessWidget {
                       ? _ConnectionPanel(
                           key: const ValueKey('connection'),
                           address: address,
-                          code: code,
                           status: status,
                           connecting: connecting,
                           developerMode: developerMode,
@@ -516,7 +512,6 @@ class _ConnectionPanel extends StatelessWidget {
   const _ConnectionPanel({
     super.key,
     required this.address,
-    required this.code,
     required this.status,
     required this.connecting,
     required this.developerMode,
@@ -526,7 +521,6 @@ class _ConnectionPanel extends StatelessWidget {
     required this.onCancel,
   });
   final TextEditingController address;
-  final TextEditingController code;
   final String status;
   final bool connecting;
   final bool developerMode;
@@ -562,33 +556,16 @@ class _ConnectionPanel extends StatelessWidget {
         maxLines: developerMode ? 1 : 2,
         autocorrect: false,
         keyboardType: TextInputType.url,
-        textInputAction: TextInputAction.next,
-        style: Theme.of(context).textTheme.bodyLarge
-            ?.copyWith(fontWeight: FontWeight.w500),
-        decoration: const InputDecoration(
-          labelText: 'Адрес сервера',
-          hintText: 'https://…',
-        ),
-      ),
-      const SizedBox(height: 12),
-      TextField(
-        controller: code,
-        enabled: developerMode && !connecting,
-        obscureText: true,
-        enableSuggestions: false,
-        autocorrect: false,
-        keyboardType: TextInputType.visiblePassword,
         textInputAction: TextInputAction.done,
         onSubmitted: (_) {
           if (developerMode && !connecting) onConnect();
         },
         style: Theme.of(context).textTheme.bodyLarge
             ?.copyWith(fontWeight: FontWeight.w500),
-        decoration: InputDecoration(
-          labelText: 'Ключ доступа',
-          helperText: developerMode ? null : 'Ключ не нужен.',
+        decoration: const InputDecoration(
+          labelText: 'Адрес сервера',
+          hintText: 'https://…',
         ),
-        inputFormatters: [LengthLimitingTextInputFormatter(128)],
       ),
       const SizedBox(height: 16),
       FilledButton(

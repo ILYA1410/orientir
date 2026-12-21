@@ -76,16 +76,16 @@ void main() {
   ) async {
     phoneSize(tester);
     final address = TextEditingController();
-    final code = TextEditingController();
+
     addTearDown(address.dispose);
-    addTearDown(code.dispose);
+
     var stops = 0;
     await tester.pumpWidget(
       MaterialApp(
         theme: orientirTheme(),
         home: InspectView(
           address: address,
-          code: code,
+
           status: 'Осмотр включён. Сервер на связи.',
           preview: const ColoredBox(color: Colors.blueGrey),
           serverReady: true,
@@ -224,15 +224,15 @@ void main() {
     (tester) async {
       phoneSize(tester);
       final address = TextEditingController();
-      final code = TextEditingController();
+
       addTearDown(address.dispose);
-      addTearDown(code.dispose);
+
       await tester.pumpWidget(
         MaterialApp(
           theme: orientirTheme(),
           home: InspectView(
             address: address,
-            code: code,
+
             status: 'Осмотр включён. Сервер на связи.',
             serverReady: true,
             preview: const ColoredBox(color: Colors.blueGrey),
@@ -263,9 +263,9 @@ void main() {
     (tester) async {
       phoneSize(tester, width: 320);
       final address = TextEditingController();
-      final code = TextEditingController();
+
       addTearDown(address.dispose);
-      addTearDown(code.dispose);
+
       await tester.pumpWidget(
         MaterialApp(
           theme: orientirTheme(),
@@ -273,7 +273,7 @@ void main() {
             data: const MediaQueryData(textScaler: TextScaler.linear(1.8)),
             child: InspectView(
               address: address,
-              code: code,
+
               status: 'Сессия остановлена.',
               configuring: true,
               onConnect: () {},
@@ -295,16 +295,16 @@ void main() {
   testWidgets('An ongoing connection can be cancelled', (tester) async {
     phoneSize(tester);
     final address = TextEditingController();
-    final code = TextEditingController();
+
     addTearDown(address.dispose);
-    addTearDown(code.dispose);
+
     var cancelled = false;
     await tester.pumpWidget(
       MaterialApp(
         theme: orientirTheme(),
         home: InspectView(
           address: address,
-          code: code,
+
           connecting: true,
           configuring: true,
           status: 'Подключение к компьютеру…',
@@ -348,9 +348,9 @@ void main() {
     (tester) async {
       phoneSize(tester, width: 320);
       final address = TextEditingController();
-      final code = TextEditingController();
+
       addTearDown(address.dispose);
-      addTearDown(code.dispose);
+
       await tester.pumpWidget(
         MaterialApp(
           theme: orientirTheme(),
@@ -358,7 +358,7 @@ void main() {
             data: const MediaQueryData(textScaler: TextScaler.linear(1.8)),
             child: InspectView(
               address: address,
-              code: code,
+
               status: 'Осмотр включён. Сервер на связи.',
               serverReady: true,
               answer: sixLines,

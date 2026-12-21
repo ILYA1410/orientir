@@ -22,11 +22,12 @@ MAX_AUDIO = 25 * 16_000 * 2
 MAX_RESULT = 16_384
 CLIENT_TTL = 30
 MAX_ACTIVE_CLIENTS = 128
+MAX_STATIONS = 12
 GUEST_INTERVAL = {False: (0.65, 0.12), True: (2.5, 0.7)}
 
 @dataclass
 class Workstation:
-    token: str
+    address: str = ""
     seen: float = float("-inf")
     ready: bool = False
     speech: bool = False
@@ -41,15 +42,30 @@ class Workstation:
 
 class Broker:
     def __init__(self, config):
-        self.phone_token = config["phone_token"]
-        self.stations = {name: Workstation(token) for name, token in config["stations"].items()}
+        self.stations = {}
         self.changed = threading.Condition()
         self.client_secret = secrets.token_bytes(32)
         self.clients = OrderedDict()
-        self.public_access = config.get("public_access") is True
         self.guest_requests = OrderedDict()
         self.guest_next = {False: float("-inf"), True: float("-inf")}
-        self.guest_slots = threading.BoundedSemaphore(min(8, max(2, 2 * len(self.stations))))
+        self.guest_slots = threading.BoundedSemaphore(8)
+
+    def station_request(self, name, address, action, data):
+        with self.changed:
+            now = time.monotonic()
+            for old_name, station in list(self.stations.items()):
+                if station.pending is None and now - station.seen >= HEARTBEAT_TTL:
+                    del self.stations[old_name]
+            station = self.stations.get(name)
+            if station is None:
+                if action != "heartbeat":
+                    return 200, {}
+                if len(self.stations) >= MAX_STATIONS:
+                    return 429, {"detail": "Достигнут предел подключений станций."}
+                station = self.stations[name] = Workstation(address)
+            if station.address != address:
+                return 409, {"detail": "Имя станции уже используется."}
+            return self.worker(station, action, data)
 
     def note_client(self, address):
         identifier = hmac.digest(self.client_secret, address.encode("ascii"), "sha256").hex()[:16]
@@ -215,10 +231,6 @@ class Handler(BaseHTTPRequestHandler):
         self.end_headers()
         self.wfile.write(body)
 
-    def authenticated(self, header, token):
-        raw = self.headers.get(header, "")
-        return hmac.compare_digest(raw.encode("utf-8"), token.encode("utf-8"))
-
     def handle_request(self):
         url = urlsplit(self.path)
         broker = self.server.broker
@@ -226,23 +238,16 @@ class Handler(BaseHTTPRequestHandler):
         try:
             if self.command == "POST" and worker_path and not url.query:
                 name, action = worker_path.groups()
-                station = broker.stations.get(name)
-                if station is None or not self.authenticated("Authorization", "Bearer " + station.token):
-                    return self.send_json(401, {})
                 data = json.loads(self.read_body(MAX_RESULT))
                 if not isinstance(data, dict):
                     raise ValueError("invalid body")
-                return self.send_json(*broker.worker(station, action, data))
-            guest = broker.public_access and not self.headers.get("X-Orientir-Code")
-            if not guest and not self.authenticated("X-Orientir-Code", broker.phone_token):
-                return self.send_json(401, {"detail": "Проверьте код подключения."})
-            dispatch = broker.dispatch_guest if guest else broker.dispatch
+                return self.send_json(*broker.station_request(name, self.client_address[0], action, data))
             if self.command == "GET" and url.path == "/health" and not url.query:
                 broker.note_client(self.client_address[0])
                 return self.send_json(*broker.health())
             if self.command == "POST" and url.path == "/frame" and not url.query:
                 body = self.read_body(MAX_JPEG)
-                return self.send_json(*dispatch("/frame", body, broker.note_client(self.client_address[0])))
+                return self.send_json(*broker.dispatch_guest("/frame", body, broker.note_client(self.client_address[0])))
             if self.command == "POST" and url.path == "/ask":
                 query = parse_qs(url.query)
                 jpeg = query.get("jpeg_bytes", [])
@@ -258,7 +263,7 @@ class Handler(BaseHTTPRequestHandler):
                 if int(self.headers.get("Content-Length", "0")) > limit:
                     return self.send_json(413, {"detail": "Слишком большой запрос."})
                 body = self.read_body(limit)
-                return self.send_json(*dispatch(path, body, broker.note_client(self.client_address[0])))
+                return self.send_json(*broker.dispatch_guest(path, body, broker.note_client(self.client_address[0])))
             self.send_json(404, {"detail": "Нет такого адреса."})
         except (ValueError, UnicodeError):
             self.send_json(400, {"detail": "Некорректный запрос."})
@@ -270,12 +275,12 @@ class Handler(BaseHTTPRequestHandler):
 
 def main():
     parser = argparse.ArgumentParser()
-    parser.add_argument("--config", type=Path, required=True)
+    parser.add_argument("--config", type=Path, help="Legacy optional config (no credentials required)")
     parser.add_argument("--port", type=int, default=8447)
     parser.add_argument("--cert", required=True)
     parser.add_argument("--key", required=True)
     args = parser.parse_args()
-    config = json.loads(args.config.read_text(encoding="utf-8"))
+    config = json.loads(args.config.read_text(encoding="utf-8")) if args.config else {}
     server = Server(("0.0.0.0", args.port), Handler)
     server.broker = Broker(config)
     context = ssl.SSLContext(ssl.PROTOCOL_TLS_SERVER)

@@ -14,6 +14,7 @@ import tkinter as tk
 from tkinter import ttk
 
 from worker import EVENT_PREFIX
+from start_station import DEFAULT_VISION
 
 
 ROOT = Path(__file__).resolve().parents[1]
@@ -23,6 +24,13 @@ BLUE = "#0A2944"
 INK = "#122538"
 MUTED = "#405970"
 SURFACE = "#F0F4F7"
+MODEL_OPTIONS = {
+    "YOLO (без модели описания)": None,
+    "Qwen3-VL 2B · лёгкая": "qwen3-vl-2b-instruct",
+    "Qwen3-VL 4B · рекомендуемая": DEFAULT_VISION,
+    "Qwen3-VL 8B · мощный ПК": "qwen3-vl-8b-instruct",
+    "Qwen3-VL 32B · большая память": "qwen3-vl-32b-instruct",
+}
 
 
 class StationWindow:
@@ -73,6 +81,28 @@ class StationWindow:
         self.stop_button.pack(side="left", padx=7)
         ttk.Checkbutton(toolbar, text="Показывать текст запросов и ответов", variable=self.show_text,
                         command=self.text_preference).pack(side="right")
+
+        model_row = ttk.Frame(content)
+        model_row.pack(fill="x", pady=(0, 10))
+        ttk.Label(model_row, text="Модель кадра").pack(side="left")
+        selected = DEFAULT_VISION
+        if config.is_file():
+            try:
+                selected = json.loads(config.read_text(encoding="utf-8")).get("model", DEFAULT_VISION)
+            except (OSError, ValueError):
+                pass
+        choices = MODEL_OPTIONS.copy()
+        if isinstance(selected, str) and selected not in choices.values():
+            choices[selected] = selected
+        self.model_options = choices
+        self.model_choice = tk.StringVar(value=next(
+            (label for label, value in choices.items() if value == selected),
+            "Qwen3-VL 4B · рекомендуемая",
+        ))
+        self.model_picker = ttk.Combobox(model_row, textvariable=self.model_choice,
+                                         values=list(choices), state="readonly", width=35)
+        self.model_picker.pack(side="left", padx=10)
+        ttk.Label(model_row, text="Скачивание при запуске · смена после остановки").pack(side="left")
 
         tiles = ttk.Frame(content)
         tiles.pack(fill="x")
@@ -139,6 +169,17 @@ class StationWindow:
         if not self.config.is_file():
             self.notice.configure(text="Запустите setup-orientir.cmd для настройки станции.")
             return
+        try:
+            config = json.loads(self.config.read_text(encoding="utf-8"))
+            for legacy_field in ("token", "name", "local_code"):
+                config.pop(legacy_field, None)
+            config["model"] = self.model_options[self.model_choice.get()]
+            pending = self.config.with_name(self.config.name + ".model.tmp")
+            pending.write_text(json.dumps(config, ensure_ascii=False, indent=2) + "\n", encoding="utf-8")
+            pending.replace(self.config)
+        except (OSError, ValueError, KeyError) as error:
+            self.notice.configure(text=f"Не удалось сохранить выбор модели: {error}")
+            return
         python = Path(sys.executable).with_name("python.exe")
         env = dict(os.environ, PYTHONUTF8="1", PYTHONUNBUFFERED="1")
         try:
@@ -153,6 +194,7 @@ class StationWindow:
             self.notice.configure(text=f"Не удалось запустить станцию. {error}")
             return
         self.start_button.configure(state="disabled")
+        self.model_picker.configure(state="disabled")
         self.stop_button.configure(state="normal")
         for status in self.states.values():
             status.configure(text="Запуск…")
@@ -208,6 +250,7 @@ class StationWindow:
                     return
                 self.active = False
                 self.start_button.configure(state="normal")
+                self.model_picker.configure(state="readonly")
                 self.stop_button.configure(state="disabled")
                 for status in self.states.values():
                     status.configure(text="Остановлено")
@@ -234,7 +277,7 @@ class StationWindow:
             if event["backend"] and event["relay"]:
                 notice = "Станция принимает запросы."
             elif event["problem"] in {"HTTP 401", "HTTP 403"}:
-                notice = "Релэй отклонил подключение. Проверьте имя и токен станции."
+                notice = "Релэй отклонил подключение. Проверьте версию сервера."
             else:
                 notice = "Ожидание готовности локального обработчика и релэя."
             self.notice.configure(text=notice)

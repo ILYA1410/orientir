@@ -44,12 +44,10 @@ Uri? serverAddress(String value) {
 }
 
 class LanClient {
-  LanClient(this.address, String code)
-    : _headers = {if (code.isNotEmpty) 'X-Orientir-Code': code},
-      _client = IOClient(HttpClient()..findProxy = (_) => 'DIRECT');
+  LanClient(this.address)
+    : _client = IOClient(HttpClient()..findProxy = (_) => 'DIRECT');
 
   final Uri address;
-  final Map<String, String> _headers;
   final http.Client _client;
 
   void close() => _client.close();
@@ -88,13 +86,10 @@ class LanClient {
     String? contentType,
     Duration timeout = const Duration(seconds: 3),
   }) async {
-    final request =
-        http.Request(
-            method,
-            address.replace(path: path, queryParameters: query),
-          )
-          ..followRedirects = false
-          ..headers.addAll(_headers);
+    final request = http.Request(
+      method,
+      address.replace(path: path, queryParameters: query),
+    )..followRedirects = false;
     if (body != null) {
       request.headers['Content-Type'] = contentType!;
       request.bodyBytes = body;
@@ -104,12 +99,6 @@ class LanClient {
           .send(request)
           .then(http.Response.fromStream)
           .timeout(timeout);
-      if (response.statusCode == 401) {
-        throw const LanError(
-          'Проверьте ключ доступа к сервису.',
-          statusCode: 401,
-        );
-      }
       if (response.statusCode == 429) {
         throw const LanError(
           'Сервис занят. Повторите через несколько секунд.',

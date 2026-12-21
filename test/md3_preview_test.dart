@@ -43,9 +43,9 @@ void main() {
       addTearDown(tester.view.resetPhysicalSize);
       addTearDown(tester.view.resetDevicePixelRatio);
       final address = TextEditingController(text: publicRelay);
-      final code = TextEditingController();
+
       addTearDown(address.dispose);
-      addTearDown(code.dispose);
+
       final ready = state != 'connection';
       var wakeEnabled = false;
       await tester.pumpWidget(
@@ -63,7 +63,7 @@ void main() {
             ),
             home: InspectView(
               address: address,
-              code: code,
+
               preview: ready ? const _CameraStandIn() : null,
               configuring: !ready,
               serverReady: ready,

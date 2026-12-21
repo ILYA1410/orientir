@@ -107,13 +107,13 @@ The relay terminates HTTPS and holds request data in memory while the workstatio
 ### Start a Windows workstation
 
 1. [Download the project ZIP](https://github.com/ILYA1410/orientir/archive/refs/heads/main.zip) and extract it on your Windows PC.
-2. Get a workstation name and token from the relay operator. Double-click `setup-orientir.cmd` in the extracted folder and enter them. The installer hides the token as you type, installs dependencies, saves the configuration, and opens the workstation window.
-3. Wait for **«Обработчик — Готов»** (Backend ready) and **«HTTPS-релэй — На связи»** (Relay connected), then leave the window open. The first setup needs internet access to download dependencies and the speech model. To get detailed descriptions and read signs, [download the vision model in LM Studio](ANDROID.md#описание-кадра-через-qwen). The workstation starts the local API and loads the downloaded model.
+2. Double-click `setup-orientir.cmd`. The installer prepares dependencies, saves configuration, and starts the workstation. Registration with the shared relay is automatic.
+3. Wait for the backend and relay to become ready. Install LM Studio for detailed descriptions and reading, then [select a vision model](ANDROID.md#описание-кадра-через-qwen) in the workstation app. Missing model weights download automatically.
 4. Install the [Android APK](#android-054) on your phone. It connects to the project server without a key. Tap **«Описать, что передо мной»** (Describe what is in front of me) to check the connection.
 
 After setup, double-click **`start-orientir.cmd`** to start the backend, relay agent, and the workstation's own vision model instance. Click **«Остановить»** (Stop) or close the window to stop the processes and release the model's video memory. If Orientir started the LM Studio API and it has no models left loaded, the workstation stops that API too. It loads the resources again at the next start.
 
-The installer supports Windows x64 and can install Python and Git through WinGet. When WinGet is unavailable, install [Python 3.10–3.12](https://www.python.org/downloads/windows/) and [Git for Windows](https://git-scm.com/download/win), then run setup again. Use a separate name and token for each PC. Install LM Studio for detailed descriptions and reading, and add `lms.exe` to `PATH` or use `~/.lmstudio/bin/lms.exe`. LM Studio assigns the model to the available hardware. The workstation can use YOLO without LM Studio.
+The installer supports Windows x64 and can install Python and Git through WinGet. When WinGet is unavailable, install [Python 3.10–3.12](https://www.python.org/downloads/windows/) and [Git for Windows](https://git-scm.com/download/win), then run setup again. Install LM Studio for detailed descriptions and reading, and add `lms.exe` to `PATH` or use `~/.lmstudio/bin/lms.exe`. LM Studio assigns the model to the available hardware. The workstation can use YOLO without LM Studio.
 
 ### Workstation window
 
@@ -140,7 +140,7 @@ Open `start-orientir.cmd` to start the workstation. If the window is open and th
 
 #### Troubleshoot and stop the workstation
 
-- Open **«Диагностика»** (Diagnostics) to see startup messages and errors. For **HTTP 401** or **HTTP 403**, check the workstation name and token with the operator. If the status is **«Нет связи»** (Disconnected), check that the PC can reach the relay.
+- Open **«Диагностика»** (Diagnostics) to see startup messages and errors. If disconnected, check that the PC can reach the relay.
 - If the vision status is **«Режим YOLO»** and you need text reading, [check the Qwen and LM Studio installation](ANDROID.md#описание-кадра-через-qwen), then restart the workstation.
 - Click **«Остановить»** and wait for **«Станция остановлена»** (Workstation stopped). The backend and agent shut down, and the workstation's model releases its video memory. Click **«Запустить»** to start again.
 
@@ -148,26 +148,21 @@ Open `start-orientir.cmd` to start the workstation. If the window is open and th
 
 #### Configure the workstation manually
 
-To use a different relay address or backend port, [install dependencies manually](ANDROID.md#ручная-установка-зависимостей), save the following configuration as `infra/worker.local.json`, and run `start-orientir.cmd`. For a console launch, pass `--config infra/worker.local.json`. Use a separate name and token for a backup workstation.
+To use a different relay address or backend port, [install dependencies manually](ANDROID.md#ручная-установка-зависимостей), save the following configuration as `infra/worker.local.json`, and run `start-orientir.cmd`. For a console launch, pass `--config infra/worker.local.json`.
 
 ```json
 {
   "relay": "https://orientir.ishakuswww.site:8447",
-  "name": "backup",
-  "token": "<workstation token>",
   "local": "http://127.0.0.1:18765",
-  "local_code": "<local backend code>"
+  "model": "qwen3-vl-4b-instruct"
 }
 ```
 
 | Key | Where it is used |
 | --- | --- |
-| Phone key (`phone_token` on the VPS) | The app sends this key to a private relay. On Android it can be set under **«Ключ доступа»** in developer mode. |
-| `token` | The PC agent sends this token with its `name`. Both must match the workstation entry on the VPS. |
-| `local_code` | The agent sends this code to the backend on the same PC. The startup script gives the backend the value from the same file. |
-| `model` | Optional downloaded model key from `lms ls`. The default is `qwen3-vl-4b-instruct`. Setting it to `null` disables LM Studio for this workstation. |
+| `model` | Selected vision model. Defaults to `qwen3-vl-4b-instruct`. Set it to `null` for YOLO mode. |
 
-Keep keys, local configuration files, and certificate private keys out of Git.
+Keep local configuration and TLS certificate private keys out of Git.
 
 ### Check the connection
 
@@ -177,7 +172,7 @@ Use PowerShell to check the public endpoint without a key.
 curl.exe -i https://orientir.ishakuswww.site:8447/health
 ```
 
-On the project relay, `200` indicates a ready workstation and `503` means the workstations need checking. A private test relay asks for a key and returns `401` when it is missing. Use **«Описать, что передо мной»** on the phone to check the full request path.
+On the project relay, `200` indicates a ready workstation and `503` means the workstations need checking. Use **«Описать, что передо мной»** on the phone to check the full request path.
 
 ### Relay service on the VPS
 
@@ -185,9 +180,9 @@ The VPS runs `orientir-relay.service` as an unprivileged user. The service liste
 
 To update the relay, back up `/opt/orientir-relay/relay.py`, replace it with the current `infra/relay.py`, and restart `orientir-relay.service`. The service continues to use `/etc/orientir-relay/config.json` and its existing TLS certificate.
 
-#### Phone access without a key
+#### Public shared relay
 
-The project relay uses the top-level setting `"public_access": true` in `/etc/orientir-relay/config.json`. Requests without a key are subject to per-address limits, an overall rate limit, and a concurrent request limit. Workstation tokens and authentication for service operations remain in use. Operators can keep a separate test relay private and connect to it through the app's developer mode.
+Any phone can send requests, and any PC can automatically join the shared pool. Unrelated workstations may process images and audio. Request size, rate, concurrency and workstation limits apply.
 
 ## Interface design
 
@@ -206,12 +201,12 @@ When the answer is ready, the app displays the text and reads it aloud in Russia
 
 ### Settings
 
-Open the menu in the upper right. Use **«Крупный шрифт»** (Large text) for larger labels, **«Голосовая активация»** (Voice activation) to enable the wake phrase, and **«Остановить осмотр»** (Stop inspection) to turn off the camera. The project server is preset under **«Адрес и ключ доступа»**. Turn on **«Режим разработчика»** (Developer mode) to change the address or key.
+Open the menu in the upper right. Use **«Крупный шрифт»** (Large text) for larger labels, **«Голосовая активация»** (Voice activation) to enable the wake phrase, and **«Остановить осмотр»** (Stop inspection) to turn off the camera. The project server is preset under **«Адрес сервера»**. Turn on **«Режим разработчика»** (Developer mode) to change the address.
 
-| Settings menu | Server address and access key |
+| Settings menu | Server address |
 | :---: | :---: |
-| <img src="docs/images/android-menu.png" width="235" alt="Orientir settings menu with large text and voice activation"> | <img src="docs/images/android-connection.png" width="235" alt="Preset server address and empty access key field with developer mode off"> |
-| *The Android settings menu. Check marks indicate which options are enabled.* | *The project server address is preset, and the access key field is empty. The app connects automatically. Turn on Developer mode to change the address or enter a key for another server.* |
+| <img src="test/goldens/md3_menu.png" width="235" alt="Orientir settings menu with large text and voice activation"> | <img src="test/goldens/md3_connection.png" width="235" alt="Preset server address with developer mode off"> |
+| *The Android settings menu. Check marks indicate which options are enabled.* | *The project server address is preset. The app connects automatically. Turn on Developer mode to change the address for another server.* |
 
 <details>
 <summary>Colors, dimensions, and transitions</summary>
@@ -221,7 +216,7 @@ Open the menu in the upper right. Use **«Крупный шрифт»** (Large t
 - The background uses `#F3F7FA`, primary text uses `#051428`, and secondary text uses `#24394E`.
 - The camera area uses `#0B2038`. The yellow `#FFD559` button starts a scene description. The Orientir arrow sits inside a turquoise `#02DAEE` circle.
 - The main controls are at least 56 dp tall. A 390 dp screen has 16 dp side margins. Labels wrap with larger text.
-- **«Настройки»** (Settings) opens a menu for connection settings, larger text, voice activation, and stopping inspection. Developer mode unlocks the address and key fields. The app checks the connection automatically and shows its status in the header.
+- **«Настройки»** (Settings) opens a menu for connection settings, larger text, voice activation, and stopping inspection. Developer mode unlocks the address field. The app checks the connection automatically and shows its status in the header.
 
 ### Transitions and feedback
 

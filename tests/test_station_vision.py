@@ -70,3 +70,22 @@ class StationVisionTest(unittest.TestCase):
             self.assertTrue(self.vision.close())
         self.assertFalse(self.server_running)
         self.assertFalse(any(args[0] == "load" for args in self.commands))
+
+    def test_downloads_missing_selected_model_before_loading(self):
+        self.vision.model = "qwen3-vl-2b-instruct"
+        with patch.object(self.vision, "command", side_effect=self.cli), \
+             patch.object(self.vision, "available_model", side_effect=[None, "lmstudio-community/qwen3-vl-2b-instruct"]), \
+             patch.object(self.vision, "download", return_value=True) as download:
+            self.vision.prepare(self.stopping)
+            download.assert_called_once_with(self.stopping)
+            self.assertIn("lmstudio-community/qwen3-vl-2b-instruct",
+                          next(args for args in self.commands if args[0] == "load"))
+
+    def test_does_not_download_available_selected_model(self):
+        self.vision.model = "qwen3-vl-8b-instruct"
+        with patch.object(self.vision, "command", side_effect=self.cli), \
+             patch.object(self.vision, "available_model", return_value=self.vision.model), \
+             patch.object(self.vision, "download") as download:
+            self.vision.prepare(self.stopping)
+            download.assert_not_called()
+            self.assertIn(self.vision.identifier, self.loaded)

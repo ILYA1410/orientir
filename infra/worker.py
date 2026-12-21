@@ -7,6 +7,7 @@ import ssl
 import sys
 import threading
 import time
+import uuid
 from pathlib import Path
 from urllib.error import HTTPError
 from urllib.parse import urlsplit
@@ -31,8 +32,7 @@ class Workstation:
         if (public.scheme != "https" or not public.hostname or public.username
                 or public.path or public.query or public.fragment):
             raise ValueError("The relay must use HTTPS")
-        if not re.fullmatch(r"[\w-]{1,40}", config["name"]):
-            raise ValueError("Invalid workstation name")
+        self.station_id = uuid.uuid4().hex
         if sys.platform == "win32":
             import truststore
 
@@ -50,9 +50,9 @@ class Workstation:
 
     def remote(self, action, data, timeout=6):
         request = Request(
-            f"{self.relay}/worker/{self.config['name']}/{action}",
+            f"{self.relay}/worker/{self.station_id}/{action}",
             json.dumps(data).encode(),
-            {"Authorization": f"Bearer {self.config['token']}", "Content-Type": "application/json"},
+            {"Content-Type": "application/json"},
         )
         with self.relay_client.open(request, timeout=timeout) as response:
             return json.loads(response.read(3_600_000))
@@ -61,7 +61,7 @@ class Workstation:
         request = Request(
             self.local + path,
             body,
-            {"X-Orientir-Code": self.config["local_code"], "Content-Type": "application/octet-stream"},
+            {"Content-Type": "application/octet-stream"},
         )
         try:
             response = self.local_client.open(request, timeout=timeout)
@@ -115,6 +115,7 @@ class Workstation:
                 try:
                     job = self.remote("poll", {}, timeout=17).get("job")
                     if not job:
+                        self.stop.wait(0.3)
                         continue
                     path = job["path"]
                     if path != "/frame" and not re.fullmatch(r"/ask\?jpeg_bytes=[0-9]{1,7}(&mode=read)?", path):
