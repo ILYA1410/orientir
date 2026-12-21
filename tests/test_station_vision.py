@@ -1,6 +1,7 @@
 import json
 from pathlib import Path
 import sys
+from tempfile import TemporaryDirectory
 from threading import Event
 import unittest
 from unittest.mock import patch
@@ -89,3 +90,30 @@ class StationVisionTest(unittest.TestCase):
             self.vision.prepare(self.stopping)
             download.assert_not_called()
             self.assertIn(self.vision.identifier, self.loaded)
+
+    def test_downloads_projector_and_weights_to_configured_directory(self):
+        self.vision.model = "qwen3-vl-2b-instruct"
+        with TemporaryDirectory() as directory:
+            home = Path(directory)
+            settings = home / ".lmstudio"
+            settings.mkdir()
+            models = home / "custom models"
+            (settings / "settings.json").write_text(json.dumps({"downloadsFolder": str(models)}))
+            commands = []
+
+            def fake_download(args, **kwargs):
+                commands.append(args)
+                Path(args[args.index("--output") + 1]).write_bytes(b"test")
+                process = unittest.mock.Mock()
+                process.poll.return_value = process.returncode = 0
+                return process
+
+            with patch("infra.start_station.Path.home", return_value=home), \
+                 patch("infra.start_station.subprocess.Popen", side_effect=fake_download):
+                self.assertTrue(self.vision.download(self.stopping))
+                self.assertTrue(self.vision.download(self.stopping))
+            self.assertEqual(len(commands), 2)
+            repository = models / "lmstudio-community" / "Qwen3-VL-2B-Instruct-GGUF"
+            self.assertTrue((repository / "mmproj-Qwen3-VL-2B-Instruct-F16.gguf").is_file())
+            self.assertTrue((repository / "Qwen3-VL-2B-Instruct-Q4_K_M.gguf").is_file())
+            self.assertTrue(all(args[-1].startswith("https://huggingface.co/") for args in commands))

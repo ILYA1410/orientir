@@ -62,19 +62,39 @@ class StationVision:
     def download(self, stopping):
         repository = VISION_MODELS[self.model]
         print(f"Скачиваю {repository} (Q4_K_M) с Hugging Face. Это может занять время.", flush=True)
-        process = subprocess.Popen(
-            [str(self.cli), "get", repository + "@q4_k_m", "--gguf", "--yes"],
-            stdin=subprocess.DEVNULL, creationflags=subprocess.CREATE_NO_WINDOW,
-        )
-        try:
-            while process.poll() is None:
-                if stopping.wait(0.5):
-                    return False
-            if process.returncode:
-                raise subprocess.CalledProcessError(process.returncode, process.args)
-            return not stopping.is_set()
-        finally:
-            terminate(process)
+        home = Path.home() / ".lmstudio"
+        settings = home / "settings.json"
+        model_dir = home / "models"
+        if settings.is_file():
+            configured = json.loads(settings.read_text(encoding="utf-8")).get("downloadsFolder")
+            if configured:
+                model_dir = Path(configured)
+        destination = model_dir / repository
+        destination.mkdir(parents=True, exist_ok=True)
+        label = repository.rsplit("/", 1)[-1].removesuffix("-GGUF")
+        for filename in (f"mmproj-{label}-F16.gguf", f"{label}-Q4_K_M.gguf"):
+            if stopping.is_set():
+                return False
+            target = destination / filename
+            if target.is_file():
+                continue
+            pending = target.with_suffix(".gguf.part")
+            process = subprocess.Popen(
+                ["curl.exe", "--disable", "--fail", "--location", "--proto", "=https",
+                 "--proto-redir", "=https", "--connect-timeout", "20", "--continue-at", "-",
+                 "--output", str(pending), f"https://huggingface.co/{repository}/resolve/main/{filename}"],
+                stdin=subprocess.DEVNULL, creationflags=subprocess.CREATE_NO_WINDOW,
+            )
+            try:
+                while process.poll() is None:
+                    if stopping.wait(0.5):
+                        return False
+                if process.returncode:
+                    raise subprocess.CalledProcessError(process.returncode, process.args)
+                pending.replace(target)
+            finally:
+                terminate(process)
+        return not stopping.is_set()
 
     def prepare(self, stopping):
         if not self.model or stopping.is_set():
@@ -106,7 +126,10 @@ class StationVision:
                     if not model:
                         if not self.download(stopping):
                             return
-                        model = self.available_model()
+                        for _ in range(10):
+                            model = self.available_model()
+                            if model or stopping.wait(1):
+                                break
                     if not model:
                         raise ValueError("Downloaded vision model is unavailable")
                 if stopping.is_set():

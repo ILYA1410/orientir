@@ -135,7 +135,7 @@ class Broker:
                 station.assigned = False
                 station.result = None
                 self.changed.notify_all()
-                deadline = min(until, time.monotonic() + (3 if path == "/frame" else 30))
+                deadline = min(until, time.monotonic() + (3 if path == "/frame" else 42))
                 try:
                     while station.online() and station.result is None and time.monotonic() < deadline:
                         self.changed.wait(min(0.4, max(0, deadline - time.monotonic())))

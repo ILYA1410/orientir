@@ -141,7 +141,7 @@ class Workstation:
             jpeg_size = len(body) if frame else int(path.split("=", 1)[1].split("&", 1)[0])
             jpeg_size = min(jpeg_size, len(body))
             audio_size = len(body) - jpeg_size
-            status, data = self.backend(path, body, 26)
+            status, data = self.backend(path, body, 3 if frame else 41)
         except (OSError, ValueError, KeyError):
             pass
         try:

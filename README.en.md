@@ -8,6 +8,8 @@
 
 [**Download the Android APK**](https://github.com/ILYA1410/orientir/releases/download/v0.5.4/Orientir-0.5.4-arm64-v8a.apk) · [All builds](https://github.com/ILYA1410/orientir/releases) · [Connection guide](ANDROID.md#установка-на-телефон)
 
+[Android 0.6.0-alpha.1 preview](https://github.com/ILYA1410/orientir/releases/tag/v0.6.0-alpha.1) — automatic connection to the public relay.
+
 [Download **iOS** builds](https://github.com/ILYA1410/orientir/releases/tag/v0.5.3-ios) · [iPhone guide (Russian)](iOS.md)
 
 ## About
